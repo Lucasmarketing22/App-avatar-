@@ -174,7 +174,7 @@ async function terminarDe(taskId: string, ficha: Tarea | null, duena: string): P
     return { state: 'success', url: ficha.url, kind: ficha.tipo === 'video' ? 'video' : 'image', credits: ficha.credits, stored: true, aviso: ficha.aviso };
   }
 
-  const task = taskId.startsWith(PREFIJO_REPLICATE) ? await tareaReplicate(taskId, ficha) : await getTask(taskId);
+  const task = taskId.startsWith(PREFIJO_REPLICATE) ? await tareaReplicate(taskId, ficha) : await getTask(taskId, ficha?.ts);
   if (task.state === 'running') return { state: 'running' };
   if (task.state === 'fail') {
     await liberarReserva(duena, taskId);
