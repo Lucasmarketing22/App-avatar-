@@ -71,7 +71,7 @@ export type TaskStatus =
   | { state: 'fail'; error: string };
 
 /** Consulta el estado de una tarea. */
-export async function getTask(taskId: string): Promise<TaskStatus> {
+export async function getTask(taskId: string, creada?: number): Promise<TaskStatus> {
   let res: Response;
   try {
     res = await fetch(`${BASE}/jobs/recordInfo?taskId=${encodeURIComponent(taskId)}`, {
@@ -84,10 +84,20 @@ export async function getTask(taskId: string): Promise<TaskStatus> {
   }
 
   const data = (await res.json().catch(() => null)) as
-    | { data?: { state?: string; resultJson?: string; failCode?: string; failMsg?: string; creditsConsumed?: number; model?: string; param?: string } }
+    | { code?: number; msg?: string; data?: { state?: string; resultJson?: string; failCode?: string; failMsg?: string; creditsConsumed?: number; model?: string; param?: string } }
     | null;
   const d = data?.data;
-  if (!d) return { state: 'running' };
+  if (!d) {
+    // Kie contestó con un error (no un corte de red): sin esto la caja quedaba "trabajando" para siempre.
+    const code = typeof data?.code === 'number' && data.code !== 200 ? data.code : res.ok ? undefined : res.status;
+    const msg = data?.msg ? ` Kie respondió: "${data.msg}" (código ${code}).` : code ? ` (código ${code})` : '';
+    if (code === 401 || code === 403) return { state: 'fail', error: `La clave de Kie no es válida.${msg}` };
+    // 429 y 5xx: Kie saturado o caído un momento, se sigue consultando.
+    // Recién pedida, Kie puede tardar unos segundos en registrarla: los primeros 3 minutos se sigue esperando.
+    const reciente = typeof creada === 'number' && Date.now() - creada < 3 * 60 * 1000;
+    if (code && code !== 429 && code < 500 && !reciente) return { state: 'fail', error: `Kie no encuentra esta creación: puede haberse pedido con otra cuenta de Kie (otra clave).${msg}` };
+    return { state: 'running' };
+  }
 
   if (d.state === 'success') {
     let url = '';
