@@ -642,3 +642,15 @@ h1, h2, h3 { font-family: 'Bricolage Grotesque', sans-serif; letter-spacing: -.0
 .copiar-fila { display: flex; flex-wrap: wrap; gap: 6px; }
 .copiar-fila .opt { padding: 6px 11px; font-size: 12.5px; }
 .copiar-fila .opt:disabled { opacity: .5; cursor: not-allowed; }
+
+/* ---------- Mi clave de Kie ---------- */
+.hdr-clave { white-space: nowrap; margin-left: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 5px 10px; font-size: 12px; font-weight: 700; cursor: pointer; font-family: inherit; }
+.hdr-clave.falta { background: var(--err-soft); color: var(--err); border-color: #f3cfcb; }
+@media (max-width: 420px) { .hdr-clave { margin-left: 0; padding: 5px 9px; } .hdr-clave .txt { display: none; } }
+.clave-ok { font-size: 13.5px; line-height: 1.5; background: #eaf7ef; color: #1f6b3d; border: 1px solid #cdebd8; border-radius: var(--r-sm); padding: 10px 12px; }
+.clave-no { font-size: 13.5px; line-height: 1.5; background: var(--err-soft); color: var(--err); border: 1px solid #f3cfcb; border-radius: var(--r-sm); padding: 10px 12px; }
+.clave-ok code { font-weight: 700; }
+.clave-pasos { margin: 0; padding-left: 20px; font-size: 13.5px; line-height: 1.6; color: var(--ink); }
+.clave-pasos a { color: var(--rosa-strong); font-weight: 700; }
+.cta-tag.cta-alerta { background: var(--err-soft); color: var(--err); }
+.cta-ingresos { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.7; }

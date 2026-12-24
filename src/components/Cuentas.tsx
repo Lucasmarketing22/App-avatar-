@@ -7,9 +7,11 @@ import { useEffect, useState } from 'react';
  * ver cuánto gastó cada persona y la ganancia del mes. Los montos se ven en
  * dólares (1 crédito = US$ 0,005).
  */
-type Fila = { id: string; nombre: string; bloqueada: boolean; creada: number; saldo: number; reservado: number; gastadoMes: number };
+type Ingreso = { ts: number; disp: string; lugar: string };
+type Ingresos = { semana: number; dispositivos: number; lugares: number; sospecha: boolean; ultimos: Ingreso[] };
+type Fila = { id: string; nombre: string; bloqueada: boolean; creada: number; saldo: number; reservado: number; gastadoMes: number; ingresos?: Ingresos };
 type Resumen = { cobradoUsd: number; usadoUsd: number; costoKieUsd: number; saldosUsd: number; kieNecesario: number; kieSaldo: number | null };
-type Panel = { cuentas: Fila[]; precios: { multiplicador: number }; resumen: Resumen };
+type Panel = { cuentas: Fila[]; precios: { multiplicador: number }; resumen: Resumen; pagaSuKie?: boolean };
 type Mov = { tipo: 'carga' | 'ajuste' | 'reserva' | 'cobro'; ref: string; creditos: number; kie?: number; usd?: number; medio?: string; ts: number };
 
 const USD = 0.005;
@@ -42,7 +44,7 @@ export default function Cuentas() {
   const [ocupado, setOcupado] = useState(false);
   const [mult, setMult] = useState('');
   const [nueva, setNueva] = useState({ nombre: '', usuario: '', clave: claveAlAzar() });
-  const [abierta, setAbierta] = useState<{ id: string; que: 'cargar' | 'movs' | 'clave' | 'ajustar' } | null>(null);
+  const [abierta, setAbierta] = useState<{ id: string; que: 'cargar' | 'movs' | 'clave' | 'ajustar' | 'ingresos' } | null>(null);
   const [carga, setCarga] = useState({ cobrado: '', usd: '', medio: 'binance', nota: '' });
   const [ajuste, setAjuste] = useState({ usd: '', nota: '' });
   const [nuevaClave, setNuevaClave] = useState('');
@@ -73,7 +75,7 @@ export default function Cuentas() {
     try { const d = await fetch(`/api/cuentas?movs=${encodeURIComponent(id)}`, { cache: 'no-store' }).then((r) => r.json()); setMovs(Array.isArray(d.movimientos) ? d.movimientos : []); } catch { setMovs([]); }
   }
 
-  function abrir(id: string, que: 'cargar' | 'clave' | 'ajustar') {
+  function abrir(id: string, que: 'cargar' | 'clave' | 'ajustar' | 'ingresos') {
     setAbierta(abierta?.id === id && abierta.que === que ? null : { id, que });
     setCarga({ cobrado: '', usd: '', medio: 'binance', nota: '' });
     setAjuste({ usd: '', nota: '' });
@@ -92,8 +94,13 @@ export default function Cuentas() {
       {error ? <p className="errbox">{error}</p> : null}
       {ok ? <p className="cta-ok">✅ {ok}</p> : null}
 
+      {panel.pagaSuKie ? <p className="clave-ok" style={{ margin: '0 0 12px' }}>
+        🔑 <b>Cada cuenta crea con su propia clave de Kie</b> (la pega en «Mi clave de Kie»): lo que crea se cobra en su cuenta de Kie, nunca en la tuya.
+        No hace falta cargarle saldo. Una sola sesión por cuenta: si alguien entra con el mismo usuario en otro lugar, el anterior queda afuera.
+      </p> : null}
+
       {/* ===== Resumen del mes ===== */}
-      <section className="cta-card">
+      {panel.pagaSuKie ? null : <section className="cta-card">
         <h2 className="cta-tit">📊 Este mes</h2>
         <div className="cta-grid">
           <div><span>💵 Te pagaron</span><b>{plata(r.cobradoUsd)}</b></div>
@@ -111,10 +118,10 @@ export default function Cuentas() {
               : <>Tenés {Math.floor(r.kieSaldo).toLocaleString('es-AR')} en Kie ✅ alcanza.</>}
           </span>
         </div>
-      </section>
+      </section>}
 
       {/* ===== Precio ===== */}
-      <section className="cta-card">
+      {panel.pagaSuKie ? null : <section className="cta-card">
         <h2 className="cta-tit">🏷️ Tu precio</h2>
         <p className="vr-nota" style={{ marginTop: 0 }}>Cada creación les cuesta lo que cobra Kie multiplicado por este número. Por ejemplo, con ×{m}: un video hablado de 8 s (a vos te cuesta US$ 0,53) les cuesta {plata(0.525 * m)}.</p>
         <div className="cta-fila">
@@ -123,7 +130,7 @@ export default function Cuentas() {
           <button className="btn-soft" disabled={ocupado || !Number.isFinite(multNum) || multNum === m} onClick={() => hacer({ accion: 'precios', multiplicador: multNum }, 'Precio guardado.')}>Guardar</button>
         </div>
         <p className="vr-nota">Cambiarlo afecta solo lo que creen desde ahora.</p>
-      </section>
+      </section>}
 
       {/* ===== Nueva cuenta ===== */}
       <section className="cta-card">
@@ -153,17 +160,37 @@ export default function Cuentas() {
         return (
           <section key={c.id} className={`cta-card ${c.bloqueada ? 'pausada' : ''}`}>
             <div className="cta-cab">
-              <div><b>{c.nombre}</b> <span className="cta-user">@{c.id}</span>{c.bloqueada ? <span className="cta-tag">⏸️ Pausada</span> : null}</div>
-              <div className="cta-saldo">{deCred(c.saldo)}<span>saldo</span></div>
+              <div><b>{c.nombre}</b> <span className="cta-user">@{c.id}</span>{c.bloqueada ? <span className="cta-tag">⏸️ Pausada</span> : null}{c.ingresos?.sospecha && !c.bloqueada ? <span className="cta-tag cta-alerta">⚠️ Posible cuenta compartida</span> : null}</div>
+              {panel.pagaSuKie ? null : <div className="cta-saldo">{deCred(c.saldo)}<span>saldo</span></div>}
             </div>
-            <p className="vr-nota" style={{ margin: '2px 0 8px' }}>Gastó este mes {deCred(c.gastadoMes)}{c.reservado > 0 ? ` · ${deCred(c.reservado)} en creaciones en proceso` : ''}</p>
+            {panel.pagaSuKie ? null : <p className="vr-nota" style={{ margin: '2px 0 8px' }}>Gastó este mes {deCred(c.gastadoMes)}{c.reservado > 0 ? ` · ${deCred(c.reservado)} en creaciones en proceso` : ''}</p>}
+            {c.ingresos ? (
+              <p className="vr-nota" style={{ margin: '0 0 8px' }}>
+                Últimos 7 días: {c.ingresos.semana} {c.ingresos.semana === 1 ? 'ingreso' : 'ingresos'} desde {c.ingresos.dispositivos} {c.ingresos.dispositivos === 1 ? 'dispositivo' : 'dispositivos'}
+                {c.ingresos.lugares ? ` y ${c.ingresos.lugares} ${c.ingresos.lugares === 1 ? 'lugar' : 'lugares'}` : ''}.
+              </p>
+            ) : null}
             <div className="cta-botones">
-              <button className="btn-soft" onClick={() => abrir(c.id, 'cargar')}>💵 Cargar saldo</button>
-              <button className="btn-soft" onClick={() => (a === 'movs' ? setAbierta(null) : verMovs(c.id))}>📋 Movimientos</button>
-              <button className="btn-soft" onClick={() => abrir(c.id, 'ajustar')}>✏️ Corregir</button>
+              <button className="btn-soft" onClick={() => (a === 'ingresos' ? setAbierta(null) : abrir(c.id, 'ingresos'))}>🕵️ Ingresos</button>
+              {panel.pagaSuKie ? null : <>
+                <button className="btn-soft" onClick={() => abrir(c.id, 'cargar')}>💵 Cargar saldo</button>
+                <button className="btn-soft" onClick={() => (a === 'movs' ? setAbierta(null) : verMovs(c.id))}>📋 Movimientos</button>
+                <button className="btn-soft" onClick={() => abrir(c.id, 'ajustar')}>✏️ Corregir</button>
+              </>}
               <button className="btn-soft" onClick={() => abrir(c.id, 'clave')}>🔑 Contraseña</button>
               <button className="btn-soft" disabled={ocupado} onClick={() => hacer({ accion: 'bloquear', id: c.id, bloqueada: !c.bloqueada }, c.bloqueada ? `${c.nombre} puede volver a entrar.` : `${c.nombre} quedó pausada: no puede entrar ni crear.`)}>{c.bloqueada ? '▶️ Reactivar' : '⏸️ Pausar'}</button>
             </div>
+
+            {a === 'ingresos' ? (
+              <div className="cta-form">
+                {c.ingresos?.ultimos.length ? (
+                  <ul className="cta-ingresos">
+                    {c.ingresos.ultimos.map((i) => <li key={i.ts}><b>{fecha(i.ts)}</b> · {i.disp}{i.lugar ? ` · ${i.lugar}` : ''}</li>)}
+                  </ul>
+                ) : <p className="vr-nota">Todavía no entró nunca (o entró antes de que la app empezara a anotarlo).</p>}
+                <p className="vr-nota">La ciudad es aproximada: un celular con datos móviles puede aparecer en una ciudad cercana. Si ves muchos dispositivos o ciudades distintas en pocos días, probablemente la está compartiendo: pausala con ⏸️.</p>
+              </div>
+            ) : null}
 
             {a === 'cargar' ? (
               <div className="cta-form">

@@ -1,7 +1,9 @@
 import 'server-only';
 
+import { claveKie, SIN_CLAVE } from '@/lib/ia/clave';
+
 /**
- * IA de texto (Claude) a través de Kie: misma clave KIE_API_KEY, se cobra en
+ * IA de texto (Claude) a través de Kie: la clave de Kie de la cuenta, se cobra en
  * créditos de Kie. Endpoint verificado en docs.kie.ai (Chat Models › Claude):
  *  POST https://api.kie.ai/claude/v1/messages  { model, messages, tools, max_tokens }
  */
@@ -18,11 +20,13 @@ const deKie = (msg: string | undefined, code: number | undefined) => (msg ? `Kie
 
 /** Un pedido a Claude que responde llamando a una herramienta (así la respuesta llega ordenada). */
 async function intentarClaude(pedido: string, herramienta: Herramienta): Promise<Intento> {
+  const clave = await claveKie();
+  if (!clave) return { ok: false, error: SIN_CLAVE, reintentar: false, definitivo: true };
   let res: Response;
   try {
     res = await fetch(URL_CLAUDE, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${process.env.KIE_API_KEY}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${clave}`, 'Content-Type': 'application/json' },
       cache: 'no-store',
       body: JSON.stringify({ model: MODELO, max_tokens: 3000, stream: false, thinkingFlag: false, messages: [{ role: 'user', content: pedido }], tools: [herramienta] }),
     });
@@ -75,7 +79,7 @@ async function intentarGemini(pedido: string, herramienta: Herramienta): Promise
  * falla, el error trae el mensaje original de Kie.
  */
 export async function pedirDatos(pedido: string, herramienta: Herramienta): Promise<{ ok: true; datos: unknown; credits?: number } | { ok: false; error: string }> {
-  if (!process.env.KIE_API_KEY) return { ok: false, error: 'Falta configurar la clave de Kie (KIE_API_KEY).' };
+  if (!(await claveKie())) return { ok: false, error: SIN_CLAVE };
   // El pedido tiene ~60 s en el servidor: los reintentos solo si queda tiempo.
   const t0 = Date.now();
   let ultimo: Intento | null = null;
@@ -131,14 +135,15 @@ export async function verImagen(url: string, pedido: string): Promise<{ ok: true
 
 /** Un mensaje a Gemini 3.6 Flash (formato OpenAI). Reintenta si Kie está saturado. */
 async function chatGemini(contenido: unknown[]): Promise<{ ok: true; texto: string; credits?: number } | { ok: false; error: string }> {
-  if (!process.env.KIE_API_KEY) return { ok: false, error: 'Falta configurar la clave de Kie (KIE_API_KEY).' };
+  const clave = await claveKie();
+  if (!clave) return { ok: false, error: SIN_CLAVE };
   let error = '';
   for (let i = 0; i < 2; i++) {
     if (i) await dormir(2500);
     try {
       const res = await fetch('https://api.kie.ai/gemini-3-6-flash-openai/v1/chat/completions', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${process.env.KIE_API_KEY}`, 'Content-Type': 'application/json' },
+        headers: { Authorization: `Bearer ${clave}`, 'Content-Type': 'application/json' },
         cache: 'no-store',
         body: JSON.stringify({ stream: false, messages: [{ role: 'user', content: contenido }] }),
       });

@@ -3,6 +3,7 @@ import 'server-only';
 import { leerCostos } from '@/lib/costos';
 import { cuentaActual, esAdmin, versionSesion } from '@/lib/cuenta';
 import { leerCuenta } from '@/lib/cuentas';
+import { claveKie, SIN_CLAVE } from '@/lib/ia/clave';
 import { borrarSinCuenta, listarTodo, readJsonEn, writeJsonEn } from '@/lib/storage';
 
 /**
@@ -22,6 +23,15 @@ import { borrarSinCuenta, listarTodo, readJsonEn, writeJsonEn } from '@/lib/stor
  *   cobro_<ref>_c<milésimas>_k<milésimas de créditos de Kie>.json
  */
 export const USD_POR_CREDITO = 0.005;
+
+/**
+ * Cada cuenta paga en SU cuenta de Kie (pega su clave en "Mi clave de Kie"):
+ * la app no le descuenta saldo ni le suma multiplicador. Si algún día se
+ * vuelve a vender saldo con la clave del administrador, esto pasa a false.
+ */
+export const CADA_CUENTA_PAGA_SU_KIE = true;
+/** Pedidos que no se cobran en la app (los paga Kie directo). */
+const sinCobro = (mult: number, reserva: number) => CADA_CUENTA_PAGA_SU_KIE && mult === 1 && reserva <= 0;
 const MULT_DEF = 2;
 /** Una reserva sin cobro después de 1 día se ignora (la tarea quedó colgada). */
 const RESERVA_VENCE_MS = 24 * 60 * 60 * 1000;
@@ -114,7 +124,11 @@ export async function puedeGastar(estimadoKie: number): Promise<Permiso> {
   const c = await leerCuenta(cuenta);
   if (!c) return { ok: false, error: 'Tu cuenta no existe más. Hablá con quien te dio el acceso.', status: 403 };
   if (c.bloqueada) return { ok: false, error: 'Tu cuenta está pausada. Hablá con quien te dio el acceso.', status: 403 };
-  if (c.version !== versionSesion()) return { ok: false, error: 'Tu sesión venció. Salí y volvé a entrar.', status: 401 };
+  if (c.version !== versionSesion()) return { ok: false, error: 'Tu sesión venció o entraste desde otro lugar. Volvé a entrar.', status: 401 };
+  if (CADA_CUENTA_PAGA_SU_KIE) {
+    if (!(await claveKie(cuenta))) return { ok: false, error: SIN_CLAVE, status: 402 };
+    return { ok: true, cuenta, mult: 1, reserva: 0 };
+  }
   const { multiplicador } = await leerPrecios();
   const necesario = Math.max(0, estimadoKie) * multiplicador;
   const { saldo } = await saldoDe(cuenta);
@@ -142,6 +156,7 @@ async function borrarReservas(cuenta: string, taskId: string) {
  */
 export async function cobrarTarea(cuenta: string, taskId: string, kie: number | undefined, mult: number, reserva: number): Promise<void> {
   if (!cuenta || esAdmin(cuenta)) return;
+  if (sinCobro(mult, reserva)) { await borrarReservas(cuenta, taskId).catch(() => undefined); return; }
   const conocido = typeof kie === 'number' && Number.isFinite(kie) && kie >= 0;
   const creditos = conocido ? kie * mult : reserva;
   await anotar(cuenta, { tipo: 'cobro', ref: taskId, creditos, kie: conocido ? kie : reserva / Math.max(1, mult) });
@@ -159,13 +174,13 @@ export const TEXTO_ESTIMADO = 5;
 
 /** Cobro inmediato (textos de la IA: guiones, traducciones, descripción de ropa). */
 export async function cobrarAhora(p: Permiso, kie: number | undefined): Promise<void> {
-  if (!p.ok || esAdmin(p.cuenta) || typeof kie !== 'number' || !(kie > 0)) return;
+  if (!p.ok || esAdmin(p.cuenta) || sinCobro(p.mult, p.reserva) || typeof kie !== 'number' || !(kie > 0)) return;
   await anotar(p.cuenta, { tipo: 'cobro', ref: `txt-${crypto.randomUUID().slice(0, 8)}`, creditos: kie * p.mult, kie }).catch(() => undefined);
 }
 
 /** Créditos de Kie → créditos que ve la persona (para mostrar costos y precios). */
 export async function factorCuenta(): Promise<number> {
-  return esAdmin() ? 1 : (await leerPrecios()).multiplicador;
+  return esAdmin() || CADA_CUENTA_PAGA_SU_KIE ? 1 : (await leerPrecios()).multiplicador;
 }
 
 /* ---------- Administrador ---------- */
