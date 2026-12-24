@@ -4,7 +4,8 @@ import { idCuentaValido, picarClave } from '@/lib/auth';
 import { esAdmin } from '@/lib/cuenta';
 import { guardarCuenta, leerCuenta, listarCuentas, normalizarUsuario, type Cuenta } from '@/lib/cuentas';
 import { getCredits } from '@/lib/ia/kie';
-import { ajustarSaldo, calcularSaldo, cargarSaldo, guardarPrecios, leerMov, leerPrecios, movimientos, USD_POR_CREDITO, type Mov } from '@/lib/saldo';
+import { leerIngresos, resumenIngresos } from '@/lib/ingresos';
+import { ajustarSaldo, CADA_CUENTA_PAGA_SU_KIE, calcularSaldo, cargarSaldo, guardarPrecios, leerMov, leerPrecios, movimientos, USD_POR_CREDITO, type Mov } from '@/lib/saldo';
 import { listarTodo } from '@/lib/storage';
 
 export const runtime = 'nodejs';
@@ -28,6 +29,7 @@ export async function GET(request: Request) {
   }
 
   const [cuentas, precios, todos, kie] = await Promise.all([listarCuentas(), leerPrecios(), listarTodo('saldo/'), getCredits()]);
+  const ingresos = new Map(await Promise.all(cuentas.map(async (c) => [c.id, resumenIngresos(await leerIngresos(c.id))] as const)));
   // Todos los movimientos de todas las cuentas, en una sola consulta.
   const porCuenta = new Map<string, Mov[]>();
   for (const b of todos) {
@@ -52,12 +54,14 @@ export async function GET(request: Request) {
       if (m.tipo === 'cobro') { gastadoMes += m.creditos; usadoMes += m.creditos; costoKieMes += m.kie ?? 0; }
     }
     saldosTotal += Math.max(0, saldo);
-    return { id: c.id, nombre: c.nombre, bloqueada: c.bloqueada, creada: c.creada, saldo, reservado, gastadoMes };
+    return { id: c.id, nombre: c.nombre, bloqueada: c.bloqueada, creada: c.creada, saldo, reservado, gastadoMes, ingresos: ingresos.get(c.id) };
   });
 
   return NextResponse.json({
     cuentas: filas,
     precios,
+    // Cada cuenta paga su Kie: el panel oculta saldos, recargas y precio.
+    pagaSuKie: CADA_CUENTA_PAGA_SU_KIE,
     resumen: {
       cobradoUsd: cobradoMes,
       usadoUsd: usadoMes * USD_POR_CREDITO,

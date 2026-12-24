@@ -22,9 +22,10 @@ const SIN_CONFIG = 'Falta configurar el almacenamiento (Vercel Blob). Conectá u
  * Cada cuenta guarda lo suyo en su carpeta (ver carpetaDe): el administrador
  * en la raíz y cada persona en u/<id>/. Estas rutas son de toda la app (no de
  * una cuenta): fichas de pedidos, cuentas, saldos, precios, videos temporales
- * de Motion, las claves de Kie (cifradas) y el registro de costos.
+ * de Motion, las claves de Kie (cifradas), los ingresos de cada cuenta y el
+ * registro de costos.
  */
-const GLOBALES = ['tareas/', 'cuentas/', 'saldo/', 'motion/', 'claves/', 'config/costos.json', 'config/precios.json'];
+const GLOBALES = ['tareas/', 'cuentas/', 'saldo/', 'motion/', 'claves/', 'ingresos/', 'config/costos.json', 'config/precios.json'];
 const esGlobal = (ruta: string) => GLOBALES.some((g) => ruta === g || ruta.startsWith(g));
 
 /** Ruta real en el almacenamiento para la cuenta del pedido. */

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 
 import { CUENTA_ADMIN, DURACION_SESION_S, SESSION_COOKIE, crearToken } from '@/lib/auth';
 import { guardarCuenta, normalizarUsuario, verificarClave } from '@/lib/cuentas';
+import { anotarIngreso } from '@/lib/ingresos';
 
 export const runtime = 'nodejs';
 
@@ -38,6 +39,8 @@ export async function POST(request: Request) {
       const g = await guardarCuenta(nueva);
       if (!g.ok) return NextResponse.json({ error: 'No se pudo entrar: falló el almacenamiento. Probá de nuevo.' }, { status: 503 });
       token = await crearToken(nueva.id, nueva.version, secreto);
+      // Fecha, dispositivo y ciudad: para ver en Cuentas si alguien la comparte.
+      await anotarIngreso(nueva.id, request).catch(() => undefined);
     }
   }
   if (!token) {
