@@ -24,6 +24,7 @@ import ElegirSonido from '@/components/ElegirSonido';
 import RevisarVideo from '@/components/RevisarVideo';
 import ConfirmarVideo, { type Estimado } from '@/components/ConfirmarVideo';
 import Cuentas from '@/components/Cuentas';
+import MiClaveKie, { type EstadoClave } from '@/components/MiClaveKie';
 
 import { COPIA_IDS, COPIAS, pistaCopia, proporcionMasParecida, type CopiaId } from '@/lib/estudio/copiar';
 import { componerCambioAvatar, componerEscena, componerSesion, componerUnificado, describirCuerpo, medidasDe, pistaCuerpo, pistaFija, pistaVestuario, promptFijoSugerido, TOMAS_SESION, type Encuadre } from '@/lib/estudio/prompt';
@@ -141,6 +142,11 @@ export default function Estudio() {
   const [costos, setCostos] = useState<Record<string, { credits: number }>>({});
   // Quién usa la app: el administrador (saldo de Kie, panel de cuentas) o una cuenta (su saldo en la app).
   const [yo, setYo] = useState<{ admin: boolean; nombre: string } | null>(null);
+  // "Mi clave de Kie": cada cuenta crea con su propia cuenta de Kie.
+  const [claveKie, setClaveKie] = useState<EstadoClave | null>(null);
+  const [verClave, setVerClave] = useState(false);
+  // true = el saldo que se muestra son créditos de Kie (no saldo cargado en la app).
+  const [saldoKie, setSaldoKie] = useState(true);
   // Precio de cada cuenta: créditos de Kie × multiplicador (1 para el administrador).
   const [mult, setMult] = useState(1);
   const [costoMsg, setCostoMsg] = useState('');
@@ -157,7 +163,8 @@ export default function Estudio() {
   async function cargarSaldo() {
     try {
       const d = await fetch('/api/saldo').then((r) => r.json());
-      if (typeof d.credits === 'number') setSaldo(d.credits);
+      setSaldo(typeof d.credits === 'number' ? d.credits : null);
+      setSaldoKie(d.kie !== false && (d.kie === true || !!d.admin));
       if (d.costos && typeof d.costos === 'object') setCostos(d.costos);
       if (typeof d.mult === 'number') setMult(d.mult);
     } catch { /* sin saldo */ }
@@ -303,6 +310,7 @@ export default function Estudio() {
     try {
       const yoD = await pedirJson<{ admin?: boolean; nombre?: string }>('/api/yo').catch(() => null);
       if (yoD) setYo({ admin: !!yoD.admin, nombre: String(yoD.nombre ?? '') });
+      pedirJson<EstadoClave>('/api/mi-clave').then((c) => { if (c && typeof c.origen === 'string') setClaveKie(c); }).catch(() => undefined);
       const fallas: string[] = [];
       // Cada cosa por separado: si una falla, las demás se muestran igual.
       await Promise.all([
@@ -963,8 +971,9 @@ export default function Estudio() {
         <header className="topbar">
           <div className="logo">musa<span className="g">.studio</span></div>
           {yo?.admin ? <button className="hdr-cuentas" onClick={() => setVista('cuentas')} title="Cuentas"><span className="emo">👥 </span>Cuentas</button> : <span className="pill">Estudio</span>}
+          <button className={`hdr-clave ${claveKie?.origen === 'ninguna' ? 'falta' : ''}`} onClick={() => setVerClave(true)} title="Mi clave de Kie">🔑<span className="txt"> Mi clave de Kie</span></button>
           <button className="hdr-salir" onClick={salir} title="Salir">Salir</button>
-          <div className="stat"><b>{creaciones.length}</b> creaciones<br />{modeloLabel}{saldo !== null ? (yo && !yo.admin
+          <div className="stat"><b>{creaciones.length}</b> creaciones<br />{modeloLabel}{saldo !== null ? (yo && !yo.admin && !saldoKie
             ? <><br /><span className="saldo">💳 <b>{fmtUsd(saldo)}</b></span><br /><span className="saldo">tu saldo</span></>
             : <><br /><span className="saldo">💳 <b>{fmtCred(saldo)}</b> créditos</span><br /><span className="saldo">≈ {fmtUsd(saldo)}</span></>) : null}</div>
         </header>
@@ -975,16 +984,25 @@ export default function Estudio() {
             <div className="saldo-bajo" role="alert">
               <span>⚠️</span>
               <div>
-                <b>{yo && !yo.admin ? `Te queda poco saldo: ${fmtUsd(saldo)}.` : `Te queda poco saldo en Kie: ${fmtCred(saldo)} créditos (≈ ${fmtUsd(saldo)}).`}</b>
+                <b>{yo && !yo.admin && !saldoKie ? `Te queda poco saldo: ${fmtUsd(saldo)}.` : `Te queda poco saldo en Kie: ${fmtCred(saldo)} créditos (≈ ${fmtUsd(saldo)}).`}</b>
                 {typeof ultMotion === 'number' && saldo < ultMotion
                   ? <> No te alcanza para un video de Motion (el último costó ≈ {fmtUsd(ultMotion)}).</>
                   : <> Cargá saldo antes de crear videos, así no se corta a mitad de camino.</>}
-                {' '}{yo && !yo.admin ? <>Pedile una recarga a quien te dio el acceso.</> : <a href="https://kie.ai" target="_blank" rel="noreferrer">Cargar en Kie ↗</a>}
+                {' '}{yo && !yo.admin && !saldoKie ? <>Pedile una recarga a quien te dio el acceso.</> : <a href="https://kie.ai" target="_blank" rel="noreferrer">Cargar en Kie ↗</a>}
               </div>
               <button aria-label="Cerrar aviso" onClick={() => setSaldoVisto(saldo)}>×</button>
             </div>
           );
         })() : null}
+
+        {claveKie?.origen === 'ninguna' ? (
+          <div className="saldo-bajo" role="alert">
+            <span>🔑</span>
+            <div><b>Conectá tu cuenta de Kie para crear.</b> Todo lo que crees se cobra en tu saldo de Kie.</div>
+            <button style={{ fontSize: 14, fontWeight: 700, color: 'var(--ink)', textDecoration: 'underline' }} onClick={() => setVerClave(true)}>Conectar</button>
+          </div>
+        ) : null}
+        {verClave ? <MiClaveKie estado={claveKie} onCambio={(c) => { setClaveKie(c); cargarSaldo(); }} onClose={() => setVerClave(false)} /> : null}
 
         {!cargando && faltaCargar.length ? (
           <div className="saldo-bajo" role="alert">

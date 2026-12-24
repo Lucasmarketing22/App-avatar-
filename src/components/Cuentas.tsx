@@ -92,6 +92,11 @@ export default function Cuentas() {
       {error ? <p className="errbox">{error}</p> : null}
       {ok ? <p className="cta-ok">✅ {ok}</p> : null}
 
+      <p className="clave-ok" style={{ margin: '0 0 12px' }}>
+        🔑 <b>Cada cuenta crea con su propia clave de Kie</b> (la pega en «Mi clave de Kie»): lo que crea se cobra en su cuenta de Kie, nunca en la tuya.
+        No hace falta cargarle saldo. Una sola sesión por cuenta: si alguien entra con el mismo usuario en otro lugar, el anterior queda afuera.
+      </p>
+
       {/* ===== Resumen del mes ===== */}
       <section className="cta-card">
         <h2 className="cta-tit">📊 Este mes</h2>

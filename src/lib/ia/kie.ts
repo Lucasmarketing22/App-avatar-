@@ -1,19 +1,22 @@
 import 'server-only';
 
+import { claveKie, SIN_CLAVE } from '@/lib/ia/clave';
+
 /**
  * Adaptador de Kie.ai (único punto de contacto con el proveedor).
  * Verificado en docs.kie.ai:
  *  - POST https://api.kie.ai/api/v1/jobs/createTask   { model, input }
  *  - GET  https://api.kie.ai/api/v1/jobs/recordInfo?taskId=...
- *  - Auth: header  Authorization: Bearer <KIE_API_KEY>
+ *  - Auth: header  Authorization: Bearer <clave de Kie de la cuenta>
  *  - La generación es asíncrona: createTask devuelve un taskId y hay que
  *    consultar recordInfo hasta que data.state sea "success" o "fail".
  */
 const BASE = 'https://api.kie.ai/api/v1';
 
-function authHeaders(): Record<string, string> {
+/** Encabezados con la clave de Kie de la cuenta del pedido (ver ia/clave.ts). */
+function authHeaders(clave: string): Record<string, string> {
   return {
-    Authorization: `Bearer ${process.env.KIE_API_KEY ?? ''}`,
+    Authorization: `Bearer ${clave}`,
     'Content-Type': 'application/json',
   };
 }
@@ -28,15 +31,14 @@ export async function createTask(
   input: Record<string, unknown>,
   callBackUrl?: string,
 ): Promise<CreateResult> {
-  if (!process.env.KIE_API_KEY) {
-    return { ok: false, error: 'Falta configurar la clave de Kie (KIE_API_KEY).' };
-  }
+  const clave = await claveKie();
+  if (!clave) return { ok: false, error: SIN_CLAVE };
 
   let res: Response;
   try {
     res = await fetch(`${BASE}/jobs/createTask`, {
       method: 'POST',
-      headers: authHeaders(),
+      headers: authHeaders(clave),
       cache: 'no-store',
       body: JSON.stringify(callBackUrl ? { model, callBackUrl, input } : { model, input }),
     });
@@ -72,10 +74,12 @@ export type TaskStatus =
 
 /** Consulta el estado de una tarea. */
 export async function getTask(taskId: string, creada?: number): Promise<TaskStatus> {
+  const clave = await claveKie();
+  if (!clave) return { state: 'fail', error: SIN_CLAVE };
   let res: Response;
   try {
     res = await fetch(`${BASE}/jobs/recordInfo?taskId=${encodeURIComponent(taskId)}`, {
-      headers: { Authorization: `Bearer ${process.env.KIE_API_KEY ?? ''}` },
+      headers: { Authorization: `Bearer ${clave}` },
       cache: 'no-store',
     });
   } catch {
@@ -125,10 +129,11 @@ export async function getTask(taskId: string, creada?: number): Promise<TaskStat
  * Devuelve null si no se pudo consultar.
  */
 export async function infoTarea(taskId: string): Promise<{ model: string; input: Record<string, unknown>; creado: number } | null> {
-  if (!process.env.KIE_API_KEY) return null;
+  const clave = await claveKie();
+  if (!clave) return null;
   try {
     const res = await fetch(`${BASE}/jobs/recordInfo?taskId=${encodeURIComponent(taskId)}`, {
-      headers: { Authorization: `Bearer ${process.env.KIE_API_KEY}` },
+      headers: { Authorization: `Bearer ${clave}` },
       cache: 'no-store',
     });
     const d = ((await res.json().catch(() => null)) as { data?: { model?: string; param?: string; createTime?: number } } | null)?.data;
@@ -203,10 +208,11 @@ export function claveDeCosto(model?: string, param?: string): string | undefined
  * su audioId para pasarlo en audio_ids del video. Así la voz es siempre la misma.
  */
 export async function crearVozOmni(preset: string, nombre: string, descripcion: string): Promise<{ ok: true; audioId: string } | { ok: false; error: string }> {
-  if (!process.env.KIE_API_KEY) return { ok: false, error: 'Falta configurar la clave de Kie (KIE_API_KEY).' };
+  const clave = await claveKie();
+  if (!clave) return { ok: false, error: SIN_CLAVE };
   try {
     const res = await fetch(`${BASE}/omni/audio/create`, {
-      method: 'POST', headers: authHeaders(), cache: 'no-store',
+      method: 'POST', headers: authHeaders(clave), cache: 'no-store',
       body: JSON.stringify({ audio_id: preset, name: nombre.slice(0, 200), voice_description: descripcion.slice(0, 2000) }),
     });
     const d = (await res.json().catch(() => null)) as { code?: number; msg?: string; data?: { audioId?: string } } | null;
@@ -217,11 +223,15 @@ export async function crearVozOmni(preset: string, nombre: string, descripcion: 
   }
 }
 
-/** Saldo de créditos de la cuenta de Kie (null si no se pudo consultar). */
-export async function getCredits(): Promise<number | null> {
-  if (!process.env.KIE_API_KEY) return null;
+/**
+ * Saldo de créditos de la cuenta de Kie del pedido, o de la clave indicada
+ * (null si no hay clave o no se pudo consultar).
+ */
+export async function getCredits(claveDada?: string): Promise<number | null> {
+  const clave = claveDada ?? (await claveKie());
+  if (!clave) return null;
   try {
-    const res = await fetch(`${BASE}/chat/credit`, { headers: authHeaders(), cache: 'no-store' });
+    const res = await fetch(`${BASE}/chat/credit`, { headers: authHeaders(clave), cache: 'no-store' });
     const data = (await res.json().catch(() => null)) as { code?: number; data?: unknown } | null;
     const n = Number(data?.data);
     return res.ok && Number.isFinite(n) ? n : null;
