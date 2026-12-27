@@ -138,3 +138,16 @@ export async function esperarTarea(taskId: string, sigue: () => boolean = () => 
   }
   throw new Error('Tardó demasiado. Probá de nuevo.');
 }
+
+/** El video solo acepta JPG o PNG de 300 px o más: las WEBP se convierten en el celular. */
+export async function comoJpg(file: File): Promise<File> {
+  const img = await createImageBitmap(file).catch(() => null);
+  if (!img) return file;
+  if (Math.min(img.width, img.height) < 300) throw new Error('La foto es muy chica: usá una de 300 píxeles o más de cada lado.');
+  if (file.type !== 'image/webp') return file;
+  const c = document.createElement('canvas');
+  c.width = img.width; c.height = img.height;
+  c.getContext('2d')?.drawImage(img, 0, 0);
+  const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/jpeg', 0.92));
+  return blob ? new File([blob], 'personaje.jpg', { type: 'image/jpeg' }) : file;
+}

@@ -658,3 +658,9 @@ h1, h2, h3 { font-family: 'Bricolage Grotesque', sans-serif; letter-spacing: -.0
 @media (max-width: 430px) { .hdr-cuentas .txt { display: none; } .hdr-cuentas .emo { display: inline; } .hdr-clave, .hdr-cuentas, .hdr-salir { margin-left: 0; } }
 .an-casillero { border: 2px solid var(--line); border-radius: 14px; padding: 12px; margin-top: 10px; }
 .an-letra { font-weight: 800; font-size: 15px; color: var(--rosa-strong); margin-bottom: 8px; }
+/* ---------- Anime fácil: botones grandes ---------- */
+.an-grande { display: block; box-sizing: border-box; width: 100%; padding: 16px 14px; text-align: center; font-size: 15px; font-weight: 800; font-family: inherit; color: var(--ink); background: var(--surface); border: 2px dashed var(--line); border-radius: 14px; cursor: pointer; }
+.an-grande:hover { border-color: var(--rosa); }
+.an-modo { border-style: solid; margin-top: 8px; }
+.an-modo.on { border-color: var(--rosa); background: var(--rosa-soft); color: var(--rosa-strong); }
+.an-crear { width: 100%; height: 58px; font-size: 16px; margin-top: 10px; }

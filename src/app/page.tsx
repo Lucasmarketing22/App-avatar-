@@ -24,7 +24,7 @@ import ElegirSonido from '@/components/ElegirSonido';
 import RevisarVideo from '@/components/RevisarVideo';
 import ConfirmarVideo, { type Estimado } from '@/components/ConfirmarVideo';
 import Cuentas from '@/components/Cuentas';
-import Anime from '@/components/Anime';
+import Anime from '@/components/AnimeFacil';
 import MiClaveKie, { type EstadoClave } from '@/components/MiClaveKie';
 
 import { COPIA_IDS, COPIAS, pistaCopia, proporcionMasParecida, type CopiaId } from '@/lib/estudio/copiar';
