@@ -132,7 +132,7 @@ export default function AnimeFacil(p: Props) {
       if (file.size > 100 * 1024 * 1024) throw new Error('El video pesa demasiado (máximo 100 MB).');
       marcar('video', 'Subiendo…');
       const url = await subirAMotion(file, 'anime', (pct) => marcar('video', `Subiendo… ${pct}%`));
-      await preparar(url, 0);
+      await preparar(url, e.cuanto);
     } catch (er) {
       setError(er instanceof Error ? er.message : 'No se pudo subir el video.');
     } finally { marcar('video', ''); }
@@ -149,8 +149,9 @@ export default function AnimeFacil(p: Props) {
   }
 
   async function elegirCuanto(cuanto: number) {
-    if (cuanto === e.cuanto || ocupado.video || creando || !e.origen) return;
+    if (cuanto === e.cuanto || ocupado.video || creando) return;
     setError('');
+    if (!e.origen) { set({ cuanto }); return; }
     try { await preparar(e.origen, cuanto); }
     catch (er) { setError(er instanceof Error ? er.message : 'No se pudo preparar el video.'); }
     finally { marcar('video', ''); }
@@ -292,15 +293,12 @@ export default function AnimeFacil(p: Props) {
                 {ocupado.video || (e.partes.length ? `✅ Video de ${Math.round(e.total || e.partes.reduce((n, x) => n + x.dur, 0))} segundos · tocá para cambiarlo` : '⬆ Subir video')}
               </label>
               <p className="vr-nota">Hasta {MAX_VIDEO_REF} segundos. Usá videos tuyos o con permiso.</p>
-              {e.origen && e.total > 5 ? (
-                <>
-                  <label className="vr-tit chico">¿Cuánto querés convertir? (desde el principio)</label>
-                  <div className="lz-chips">
-                    {[5, 10, 20, 30].filter((n) => n < e.total - 0.5).map((n) => <button key={n} className={`opt ${e.cuanto === n ? 'on' : ''}`} disabled={!!ocupado.video || creando} onClick={() => elegirCuanto(n)}>{n} segundos</button>)}
-                    <button className={`opt ${e.cuanto === 0 ? 'on' : ''}`} disabled={!!ocupado.video || creando} onClick={() => elegirCuanto(0)}>Todo ({Math.round(e.total)} s)</button>
-                  </div>
-                </>
-              ) : null}
+              <label className="vr-tit chico">¿Cuánto querés convertir? (desde el principio)</label>
+              <div className="lz-chips">
+                {[5, 10, 20, 30].map((n) => <button key={n} className={`opt ${e.cuanto === n ? 'on' : ''}`} disabled={!!ocupado.video || creando} onClick={() => elegirCuanto(n)}>{n} segundos</button>)}
+                <button className={`opt ${e.cuanto === 0 ? 'on' : ''}`} disabled={!!ocupado.video || creando} onClick={() => elegirCuanto(0)}>Todo el video</button>
+              </div>
+              {e.partes.length && !e.origen ? <p className="vr-nota">Subí el video de nuevo para que se aplique.</p> : null}
             </>
           )) : (
             <>
