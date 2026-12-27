@@ -3,7 +3,7 @@
 import Image from 'next/image';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { duracionArchivo, esperarTarea, subirAMotion, subirImagen } from '@/lib/cliente/video';
+import { comoJpg, duracionArchivo, esperarTarea, subirAMotion, subirImagen } from '@/lib/cliente/video';
 import {
   CREDITOS_IMAGEN, DURACIONES, ESTILOS, KLING45_SEG, MAX_ACCION, MAX_PARTE, MAX_VIDEO_REF, WAN_SEG,
   type Calidad, type CalidadConv, type EscenaNovela, type EstiloId, type Linea, type Personaje,
@@ -60,19 +60,6 @@ const VACIO: Estado = {
 const CLAVE = 'musa-anime-v1';
 
 const LETRAS = ['A', 'B', 'C', 'D'];
-
-/** El video solo acepta JPG o PNG de 300 px o más: las WEBP se convierten en el celular. */
-async function comoJpg(file: File): Promise<File> {
-  const img = await createImageBitmap(file).catch(() => null);
-  if (!img) return file;
-  if (Math.min(img.width, img.height) < 300) throw new Error('La foto es muy chica: usá una de 300 píxeles o más de cada lado.');
-  if (file.type !== 'image/webp') return file;
-  const c = document.createElement('canvas');
-  c.width = img.width; c.height = img.height;
-  c.getContext('2d')?.drawImage(img, 0, 0);
-  const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/jpeg', 0.92));
-  return blob ? new File([blob], 'personaje.jpg', { type: 'image/jpeg' }) : file;
-}
 
 const sinClave = <T,>(o: Record<string, T>, k: string) => Object.fromEntries(Object.entries(o).filter(([x]) => x !== k));
 
