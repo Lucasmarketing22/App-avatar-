@@ -12,7 +12,9 @@ export type Personaje = { id: string; nombre: string; descripcion: string; image
 
 export type Calidad = '480p' | '1080p';
 export const KLING45_SEG: Record<Calidad, number> = { '480p': 11.8, '1080p': 44.2 };
-export const DURACIONES = [5, 8, 10, 15];
+export const DURACIONES = [5, 8, 10, 15, 20, 30];
+/** Letras que entran en "qué pasa" (para pegar un plano completo, toma por toma). */
+export const MAX_ACCION = 3000;
 /** Créditos de una imagen Nano Banana (kie.ai/pricing). */
 export const CREDITOS_IMAGEN = 4;
 
@@ -44,6 +46,24 @@ export function promptPersonaje(p: { nombre: string; descripcion: string }, esti
   return `${estiloEn(estilo, libre)}.${ref} Character design of one original adult character: ${p.descripcion.trim()}. Single character, waist-up, facing the camera, neutral expression, plain light background, even lighting, no text, no watermark. ${REGLAS}`;
 }
 
+/** ¿El texto de la acción ya trae diálogo? (una línea "DIÁLOGO: …" o frases entre comillas). */
+export function traeDialogo(accion: string): boolean {
+  if (/["“«][^"”»]{2,}["”»]/.test(accion)) return true;
+  return [...accion.matchAll(/di[áa]logo\s*:\s*([^\n]*)/gi)].some((m) => m[1].trim() !== '' && !/^["']?\s*(sin di[áa]logo|ninguno|nadie habla|no hay)/i.test(m[1].trim()));
+}
+
+/**
+ * Un plano que dice "Personaje A / Personaje B" sin que ningún personaje se
+ * llame así: A es el primero elegido y B el segundo.
+ */
+function letras(accion: string, ps: Personaje[], etiqueta: (i: number) => string): string {
+  return ['A', 'B', 'C', 'D'].map((l, i) => {
+    const nombre = `personaje ${l.toLowerCase()}`;
+    const usa = new RegExp(`${nombre}(?![a-záéíóúñ])`, 'i').test(accion);
+    return usa && ps[i] && !ps.some((p) => p.nombre.trim().toLowerCase() === nombre) ? `Personaje ${l} is ${etiqueta(i)}. ` : '';
+  }).join('').trim();
+}
+
 /** "@image_1 is Lía: …" en el mismo orden que las imágenes que se mandan. */
 function quienEsQuien(ps: Personaje[], etiqueta: (i: number) => string): string {
   return ps.map((p, i) => `${etiqueta(i)} is ${p.nombre}: keep exactly the same face, hair and clothes`).join('. ');
@@ -60,12 +80,18 @@ export type Linea = { quien: string; linea: string };
 export function promptVideo(o: { accion: string; dialogo?: Linea[]; personajes: Personaje[]; estilo: string; libre?: string; conEstiloRef?: boolean; conReferencias: boolean }): string {
   const { accion, dialogo = [], personajes, estilo, libre = '', conEstiloRef = false, conReferencias } = o;
   const partes = [`${estiloEn(estilo, libre)}.`];
-  if (conReferencias && personajes.length) partes.push(`${quienEsQuien(personajes, (i) => `@image_${i + 1}`)}.`);
+  if (conReferencias && personajes.length) {
+    partes.push(`${quienEsQuien(personajes, (i) => `@image_${i + 1}`)}.`);
+    const mapa = letras(accion, personajes, (i) => `@image_${i + 1}`);
+    if (mapa) partes.push(mapa);
+  }
   if (conReferencias && conEstiloRef) partes.push(`${soloEstilo(`@image_${personajes.length + 1}`)}.`);
   partes.push(`Action: ${accion.trim()}`);
   const lineas = dialogo.filter((d) => d.linea.trim());
   if (lineas.length) {
     partes.push(`Dialogue, spoken in neutral Latin American Spanish, in this order: ${lineas.map((d) => `${d.quien || 'Narrator'} says: "${d.linea.trim()}"`).join(' then ')}`);
+  } else if (traeDialogo(accion)) {
+    partes.push('Speak only the dialogue written in the action, in neutral Latin American Spanish.');
   } else {
     partes.push('No dialogue: mouths closed, no lip movement.');
   }
