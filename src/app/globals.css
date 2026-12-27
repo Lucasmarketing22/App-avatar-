@@ -656,3 +656,5 @@ h1, h2, h3 { font-family: 'Bricolage Grotesque', sans-serif; letter-spacing: -.0
 .cta-ingresos { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.7; }
 /* Celular angosto: la cabecera del administrador no entra con texto; quedan los íconos. */
 @media (max-width: 430px) { .hdr-cuentas .txt { display: none; } .hdr-cuentas .emo { display: inline; } .hdr-clave, .hdr-cuentas, .hdr-salir { margin-left: 0; } }
+.an-casillero { border: 2px solid var(--line); border-radius: 14px; padding: 12px; margin-top: 10px; }
+.an-letra { font-weight: 800; font-size: 15px; color: var(--rosa-strong); margin-bottom: 8px; }
