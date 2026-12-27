@@ -26,6 +26,7 @@ export const ESTILOS = [
   { id: 'chibi', label: '🧸 Chibi', en: 'cute chibi anime style, big heads and small bodies, flat bright colors, thick clean lines' },
   { id: 'webtoon', label: '📱 Webtoon', en: 'Korean webtoon style 2D illustration, clean fine dark outlines, soft warm pastel colors, minimal cel shading with rosy cheeks, cute semi-realistic proportions, simple uncluttered backgrounds, limited motion-comic animation' },
   { id: 'tres-d', label: '🧊 3D de película', en: 'stylized 3D animated feature film look, expressive faces, soft global illumination, rich materials' },
+  { id: 'real', label: '📷 Realista (UGC)', en: 'photorealistic live-action video, natural smartphone footage look, real skin texture, natural light; not animated, not a drawing' },
   { id: 'otro', label: '✏️ Otro estilo', en: '' },
 ] as const;
 export type EstiloId = (typeof ESTILOS)[number]['id'];
