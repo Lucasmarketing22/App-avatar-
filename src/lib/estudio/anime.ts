@@ -14,7 +14,7 @@ export type Calidad = '480p' | '1080p';
 export const KLING45_SEG: Record<Calidad, number> = { '480p': 11.8, '1080p': 44.2 };
 export const DURACIONES = [5, 8, 10, 15, 20, 30];
 /** Letras que entran en "qué pasa" (para pegar un plano completo, toma por toma). */
-export const MAX_ACCION = 3000;
+export const MAX_ACCION = 8000;
 /** Créditos de una imagen Nano Banana (kie.ai/pricing). */
 export const CREDITOS_IMAGEN = 4;
 
