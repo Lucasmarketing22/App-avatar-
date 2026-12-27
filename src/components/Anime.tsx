@@ -91,6 +91,8 @@ export default function Anime(p: {
   const [errores, setErrores] = useState<Record<string, string>>({});
   const vivo = useRef(true);
   const siguiendo = useRef(new Set<string>());
+  /** Tareas que la persona dejó de esperar: su resultado ya no se muestra acá. */
+  const soltadas = useRef(new Set<string>());
   const props = useRef(p);
   props.current = p;
   const formatoRef = useRef<string>('9:16');
@@ -121,16 +123,17 @@ export default function Anime(p: {
     try {
       let r: Awaited<ReturnType<typeof esperarTarea>> | null = null;
       for (let vuelta = 0; !r; vuelta++) {
-        try { r = await esperarTarea(taskId, () => vivo.current); }
+        try { r = await esperarTarea(taskId, () => vivo.current && !soltadas.current.has(taskId)); }
         catch (er) { if (vuelta >= 2 || !(er instanceof Error) || !er.message.startsWith('Tardó demasiado')) throw er; }
       }
+      if (soltadas.current.has(taskId)) return;
       setE((v) => ({ ...v, pendientes: sinClave(v.pendientes, k), hechas: { ...v.hechas, [k]: r.url } }));
       if (k === 'imagen' || k.startsWith('personaje')) props.current.onImagen({ url: r.url, prompt: 'Anime', refs: [], aspect: k === 'imagen' ? formatoRef.current : '3:4', credits: r.credits });
       else props.current.onVideo(r.url);
       props.current.onSaldo();
     } catch (er) {
       const m = er instanceof Error ? er.message : 'No se pudo crear.';
-      if (m === 'cancelado') return;
+      if (m === 'cancelado' || soltadas.current.has(taskId)) return;
       // Si solo tardó mucho, la tarea sigue anotada: se retoma al volver a abrir.
       if (!m.startsWith('Tardó demasiado')) setE((v) => ({ ...v, pendientes: sinClave(v.pendientes, k) }));
       falla(k, m);
@@ -147,6 +150,15 @@ export default function Anime(p: {
   }, [trabajando, escribiendo, uniendo, onTrabajo]);
 
   const ocupada = (k: string) => !!e.pendientes[k] || enviando.includes(k);
+
+  /** Libera el botón si una creación no termina. No la cancela en Kie. */
+  function soltar(k: string) {
+    const id = e.pendientes[k];
+    if (!id || !window.confirm('¿Dejar de esperar esta creación?\n\nNo se cancela en Kie: si termina después, se cobra igual y aparece en la Galería.')) return;
+    soltadas.current.add(id);
+    falla(k, '');
+    setE((v) => ({ ...v, pendientes: sinClave(v.pendientes, k) }));
+  }
 
   async function pedir(k: string, cuerpo: Record<string, unknown>) {
     if (ocupada(k)) return;
@@ -293,7 +305,12 @@ export default function Anime(p: {
 
   /* ---------- Pantalla ---------- */
 
-  const error = (k: string) => (errores[k] ? <p className="errbox" style={{ marginTop: 8 }}>{errores[k]}</p> : null);
+  const error = (k: string) => (
+    <>
+      {e.pendientes[k] ? <button className="btn-ghost" style={{ width: '100%', marginTop: 8 }} onClick={() => soltar(k)}>✋ Dejar de esperar</button> : null}
+      {errores[k] ? <p className="errbox" style={{ marginTop: 8 }}>{errores[k]}</p> : null}
+    </>
+  );
 
   const video = (url: string) => (
     <div style={{ marginTop: 10 }}>
