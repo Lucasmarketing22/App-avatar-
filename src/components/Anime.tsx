@@ -24,6 +24,8 @@ type Estado = {
   estiloLibre: string;
   estiloImagen: string;
   calidad: Calidad;
+  /** Vertical (9:16) u horizontal (16:9), para imágenes y videos. */
+  formato: '9:16' | '16:9';
   /** Casilleros A, B, C, D: el personaje guardado de cada uno ('' = vacío) y lo que se está armando. */
   casilleros: string[];
   borradores: { nombre: string; descripcion: string }[];
@@ -44,7 +46,7 @@ type Estado = {
   episodio: string;
 };
 const VACIO: Estado = {
-  seccion: 'escena', estilo: 'cine', estiloLibre: '', estiloImagen: '', calidad: '480p',
+  seccion: 'escena', estilo: 'cine', estiloLibre: '', estiloImagen: '', calidad: '480p', formato: '9:16',
   casilleros: ['', '', '', ''], borradores: [], cuantos: 2,
   accion: '', dialogo: SIN_LINEAS(), dur: 8,
   idea: '', cuantas: 6, titulo: '', escenas: [], pendientes: {}, hechas: {}, episodio: '',
@@ -52,6 +54,19 @@ const VACIO: Estado = {
 const CLAVE = 'musa-anime-v1';
 
 const LETRAS = ['A', 'B', 'C', 'D'];
+
+/** El video solo acepta JPG o PNG de 300 px o más: las WEBP se convierten en el celular. */
+async function comoJpg(file: File): Promise<File> {
+  const img = await createImageBitmap(file).catch(() => null);
+  if (!img) return file;
+  if (Math.min(img.width, img.height) < 300) throw new Error('La foto es muy chica: usá una de 300 píxeles o más de cada lado.');
+  if (file.type !== 'image/webp') return file;
+  const c = document.createElement('canvas');
+  c.width = img.width; c.height = img.height;
+  c.getContext('2d')?.drawImage(img, 0, 0);
+  const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/jpeg', 0.92));
+  return blob ? new File([blob], 'personaje.jpg', { type: 'image/jpeg' }) : file;
+}
 
 const sinClave = <T,>(o: Record<string, T>, k: string) => Object.fromEntries(Object.entries(o).filter(([x]) => x !== k));
 
@@ -72,11 +87,14 @@ export default function Anime(p: {
   const [uniendo, setUniendo] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [subiendo, setSubiendo] = useState(false);
+  const [subiendoEn, setSubiendoEn] = useState(-1);
   const [errores, setErrores] = useState<Record<string, string>>({});
   const vivo = useRef(true);
   const siguiendo = useRef(new Set<string>());
   const props = useRef(p);
   props.current = p;
+  const formatoRef = useRef<string>('9:16');
+  formatoRef.current = e.formato;
   useEffect(() => { vivo.current = true; return () => { vivo.current = false; }; }, []);
 
   const set = (x: Partial<Estado>) => setE((v) => ({ ...v, ...x }));
@@ -107,7 +125,7 @@ export default function Anime(p: {
         catch (er) { if (vuelta >= 2 || !(er instanceof Error) || !er.message.startsWith('Tardó demasiado')) throw er; }
       }
       setE((v) => ({ ...v, pendientes: sinClave(v.pendientes, k), hechas: { ...v.hechas, [k]: r.url } }));
-      if (k === 'imagen' || k.startsWith('personaje')) props.current.onImagen({ url: r.url, prompt: 'Anime', refs: [], aspect: k === 'imagen' ? '9:16' : '3:4', credits: r.credits });
+      if (k === 'imagen' || k.startsWith('personaje')) props.current.onImagen({ url: r.url, prompt: 'Anime', refs: [], aspect: k === 'imagen' ? formatoRef.current : '3:4', credits: r.credits });
       else props.current.onVideo(r.url);
       props.current.onSaldo();
     } catch (er) {
@@ -135,7 +153,7 @@ export default function Anime(p: {
     falla(k, ''); setEnviando((l) => [...l, k]);
     setE((v) => ({ ...v, hechas: sinClave(v.hechas, k) }));
     try {
-      const res = await fetch('/api/anime/crear', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ estilo: e.estilo, estiloLibre: e.estiloLibre, estiloImagen: e.estiloImagen, calidad: e.calidad, ...cuerpo }) });
+      const res = await fetch('/api/anime/crear', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ estilo: e.estilo, estiloLibre: e.estiloLibre, estiloImagen: e.estiloImagen, calidad: e.calidad, aspect: e.formato, ...cuerpo }) });
       const d = await res.json().catch(() => ({}));
       if (!res.ok || !d.taskId) throw new Error(d.error ?? 'No se pudo crear.');
       setE((v) => ({ ...v, pendientes: { ...v.pendientes, [k]: d.taskId as string } }));
@@ -193,6 +211,24 @@ export default function Anime(p: {
     } catch (er) {
       falla(k, er instanceof Error ? er.message : 'No se pudo guardar.');
     } finally { setGuardando(false); }
+  }
+
+  async function subirPersonaje(i: number, ev: React.ChangeEvent<HTMLInputElement>) {
+    const file = ev.target.files?.[0]; ev.target.value = '';
+    const k = `personaje:${i}`;
+    if (!file || guardando) return;
+    const x = borrador(i);
+    setGuardando(true); setSubiendoEn(i); falla(k, '');
+    try {
+      const url = await subirImagen(await comoJpg(file), 'refs');
+      const res = await fetch('/api/anime/personajes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nombre: x.nombre.trim() || `Personaje ${LETRAS[i]}`, descripcion: x.descripcion, imagen: url }) });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || !d.id) throw new Error(d.error ?? 'No se pudo guardar.');
+      setPersonajes((l) => [d as Personaje, ...l]);
+      ponerEn(i, d.id as string);
+    } catch (er) {
+      falla(k, er instanceof Error ? er.message : 'No se pudo subir la foto.');
+    } finally { setGuardando(false); setSubiendoEn(-1); }
   }
 
   async function borrarPersonaje(x: Personaje) {
@@ -296,6 +332,13 @@ export default function Anime(p: {
     </div>
   );
 
+  const formatos = (
+    <div className="lz-chips">
+      <button className={`opt ${e.formato === '9:16' ? 'on' : ''}`} onClick={() => set({ formato: '9:16' })}>📱 Vertical 9:16</button>
+      <button className={`opt ${e.formato === '16:9' ? 'on' : ''}`} onClick={() => set({ formato: '16:9' })}>🖥️ Horizontal 16:9</button>
+    </div>
+  );
+
   return (
     <div className="vr">
       <p className="sub" style={{ marginTop: 0 }}>Creá tus propios personajes de anime, imágenes, videos con voz y episodios de novela. Todo se cobra en tu cuenta de Kie.</p>
@@ -357,8 +400,13 @@ export default function Anime(p: {
                       <div className="vr-nota">O creá uno nuevo:</div>
                     </>
                   ) : null}
+                  <label className="btn-soft vr-lbl" style={{ display: 'block', padding: '12px', marginBottom: 8, textAlign: 'center' }}>
+                    <input type="file" accept="image/png,image/jpeg,image/webp" style={{ display: 'none' }} disabled={guardando || ocupada(k)} onChange={(ev) => subirPersonaje(i, ev)} />
+                    {subiendoEn === i ? 'Subiendo…' : `📷 Subir foto del personaje ${letra} (gratis)`}
+                  </label>
+                  <div className="vr-nota" style={{ marginTop: 0, marginBottom: 8 }}>O crealo con la IA:</div>
                   <input className="input" style={{ width: '100%' }} aria-label={`Nombre del personaje ${letra}`} maxLength={40} value={x.nombre} onChange={(ev) => cambiarBorrador(i, { nombre: ev.target.value })} />
-                  <textarea className="textarea" rows={3} style={{ marginTop: 6 }} maxLength={600} aria-label={`Cómo es el personaje ${letra}`} placeholder={`Cómo es el personaje ${letra}: edad (adulto), pelo, ojos, ropa, algo que lo distinga`} value={x.descripcion} onChange={(ev) => cambiarBorrador(i, { descripcion: ev.target.value })} />
+                  <textarea className="textarea" rows={3} style={{ marginTop: 6 }} maxLength={2000} aria-label={`Cómo es el personaje ${letra}`} placeholder={`Cómo es el personaje ${letra}: edad (adulto), pelo, ojos, ropa, algo que lo distinga`} value={x.descripcion} onChange={(ev) => cambiarBorrador(i, { descripcion: ev.target.value })} />
                   <button className={`btn-grad ${ocupada(k) ? 'busy' : ''}`} style={{ width: '100%', marginTop: 8 }} disabled={!x.descripcion.trim() || ocupada(k)} onClick={() => crearPersonaje(i)}>
                     {ocupada(k) ? 'Dibujando…' : `🎨 Crear personaje ${letra} · ${usd(CREDITOS_IMAGEN)}`}
                   </button>
@@ -414,6 +462,8 @@ export default function Anime(p: {
 
             <label className="vr-tit chico">Video: duración</label>
             {duraciones(e.dur, (d) => set({ dur: d }))}
+            <label className="vr-tit chico">Formato (video e imagen)</label>
+            {formatos}
             <label className="vr-tit chico">Video: diálogo</label>
             {lineas(e.dialogo, (d) => set({ dialogo: d }))}
             <button className={`btn-grad shine ${ocupada('video') ? 'busy' : ''}`} style={{ width: '100%', marginTop: 10 }} disabled={!e.accion.trim() || ocupada('video')}
@@ -427,6 +477,8 @@ export default function Anime(p: {
           <>
             <label className="vr-tit chico">De qué trata el episodio</label>
             <textarea className="textarea" rows={3} maxLength={800} placeholder="Ej: ella encuentra una carta y descubre que su mejor amigo le mintió" value={e.idea} onChange={(ev) => set({ idea: ev.target.value })} />
+            <label className="vr-tit chico">Formato</label>
+            {formatos}
             <label className="vr-tit chico">Escenas</label>
             <div className="lz-chips">
               {[4, 6, 8, 10].map((n) => <button key={n} className={`opt ${e.cuantas === n ? 'on' : ''}`} onClick={() => set({ cuantas: n })}>{n}</button>)}

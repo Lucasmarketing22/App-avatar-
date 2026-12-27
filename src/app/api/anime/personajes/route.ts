@@ -26,7 +26,7 @@ export async function POST(request: Request) {
   const personaje: Personaje = {
     id: txt(b?.id, 40).replace(/[^a-zA-Z0-9-]/g, '') || crypto.randomUUID(),
     nombre,
-    descripcion: txt(b?.descripcion, 600),
+    descripcion: txt(b?.descripcion, 2000),
     imagen,
     ts: Date.now(),
   };

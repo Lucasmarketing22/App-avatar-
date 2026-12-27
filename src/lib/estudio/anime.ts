@@ -14,7 +14,7 @@ export type Calidad = '480p' | '1080p';
 export const KLING45_SEG: Record<Calidad, number> = { '480p': 11.8, '1080p': 44.2 };
 export const DURACIONES = [5, 8, 10, 15, 20, 30];
 /** Letras que entran en "qué pasa" (para pegar un plano completo, toma por toma). */
-export const MAX_ACCION = 8000;
+export const MAX_ACCION = 15000;
 /** Créditos de una imagen Nano Banana (kie.ai/pricing). */
 export const CREDITOS_IMAGEN = 4;
 
@@ -26,6 +26,7 @@ export const ESTILOS = [
   { id: 'chibi', label: '🧸 Chibi', en: 'cute chibi anime style, big heads and small bodies, flat bright colors, thick clean lines' },
   { id: 'webtoon', label: '📱 Webtoon', en: 'Korean webtoon style 2D illustration, clean fine dark outlines, soft warm pastel colors, minimal cel shading with rosy cheeks, cute semi-realistic proportions, simple uncluttered backgrounds, limited motion-comic animation' },
   { id: 'tres-d', label: '🧊 3D de película', en: 'stylized 3D animated feature film look, expressive faces, soft global illumination, rich materials' },
+  { id: 'real', label: '📷 Realista (UGC)', en: 'photorealistic live-action video, natural smartphone footage look, real skin texture, natural light; not animated, not a drawing' },
   { id: 'otro', label: '✏️ Otro estilo', en: '' },
 ] as const;
 export type EstiloId = (typeof ESTILOS)[number]['id'];
