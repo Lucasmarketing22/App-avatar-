@@ -138,7 +138,8 @@ export default function Anime(p: {
     setSubiendo(true); falla('estilo', '');
     try {
       const url = await subirImagen(file, 'refs');
-      set({ estiloImagen: url });
+      // La foto manda: el estilo pasa a "Otro", así los videos salen igual que el personaje.
+      set({ estilo: 'otro', estiloImagen: url });
     } catch (er) {
       falla('estilo', er instanceof Error ? er.message : 'No se pudo subir la imagen.');
     } finally { setSubiendo(false); }
@@ -314,6 +315,16 @@ export default function Anime(p: {
         <label className="vr-tit chico">Nuevo personaje</label>
         <input className="input" style={{ width: '100%' }} placeholder="Nombre (ej: Kaede)" maxLength={40} value={e.nombre} onChange={(ev) => set({ nombre: ev.target.value })} />
         <textarea className="textarea" rows={3} style={{ marginTop: 6 }} maxLength={600} placeholder="Cómo es: edad (adulto), pelo, ojos, ropa, algo que lo distinga" value={e.descripcion} onChange={(ev) => set({ descripcion: ev.target.value })} />
+        <div className="vr-fila">
+          {e.estilo === 'otro' && e.estiloImagen ? <span className="vr-th"><Image src={e.estiloImagen} alt="Foto de estilo del personaje" fill sizes="54px" /></span> : null}
+          <label className="btn-soft vr-lbl" style={{ flex: 1, padding: '10px 12px' }}>
+            <input type="file" accept="image/png,image/jpeg,image/webp" style={{ display: 'none' }} disabled={subiendo} onChange={subirEstilo} />
+            {subiendo ? 'Subiendo…' : e.estilo === 'otro' && e.estiloImagen ? '🔄 Cambiar foto de estilo' : '📷 Foto de referencia del estilo (opcional)'}
+          </label>
+          {e.estilo === 'otro' && e.estiloImagen ? <button className="btn-ghost" onClick={() => set({ estiloImagen: '', ...(e.estiloLibre.trim() ? {} : { estilo: 'cine' as EstiloId }) })}>Quitar</button> : null}
+        </div>
+        <p className="vr-nota">El personaje sale dibujado como en la foto (no copia lo que aparece en ella).</p>
+        {error('estilo')}
         <button className={`btn-grad ${ocupada('personaje') ? 'busy' : ''}`} style={{ width: '100%', marginTop: 8 }} disabled={!e.descripcion.trim() || ocupada('personaje')} onClick={crearPersonaje}>
           {ocupada('personaje') ? 'Dibujando…' : `🎨 Crear imagen · ${usd(CREDITOS_IMAGEN)}`}
         </button>
