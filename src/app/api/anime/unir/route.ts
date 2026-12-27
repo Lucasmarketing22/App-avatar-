@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { NextResponse } from 'next/server';
 
-import { conCarpetaTemporal, correrFfmpeg, urlDeVideoPropio } from '@/lib/ffmpeg';
+import { conCarpetaTemporal, correrFfmpeg, duracionDeLog, urlDeVideoPropio } from '@/lib/ffmpeg';
 import { esDeLaCuenta, uploadPublic } from '@/lib/storage';
 
 export const runtime = 'nodejs';
@@ -31,7 +31,11 @@ export async function POST(request: Request) {
     const m = /Video: [^\n]*?, (\d{2,5})x(\d{2,5})/.exec(info);
     const w = m ? Number(m[1]) : 480;
     const h = m ? Number(m[2]) : 848;
-    const filtros = archivos.map((_, i) => `[${i}:v]scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=24,format=yuv420p[v${i}];[${i}:a]aresample=48000,aformat=channel_layouts=stereo[a${i}]`);
+    const infos = await Promise.all(archivos.map(async (a) => (await correrFfmpeg(['-hide_banner', '-i', a])).log));
+    const audio = (i: number) => (/Stream #[^\n]*Audio:/.test(infos[i])
+      ? `[${i}:a]aresample=48000,aformat=channel_layouts=stereo[a${i}]`
+      : `anullsrc=r=48000:cl=stereo,atrim=0:${duracionDeLog(infos[i]).toFixed(3)}[a${i}]`);
+    const filtros = archivos.map((_, i) => `[${i}:v]scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p[v${i}];${audio(i)}`);
     filtros.push(`${archivos.map((_, i) => `[v${i}][a${i}]`).join('')}concat=n=${archivos.length}:v=1:a=1[v][a]`);
     const salida = path.join(dir, 'episodio.mp4');
     const { code } = await correrFfmpeg([
