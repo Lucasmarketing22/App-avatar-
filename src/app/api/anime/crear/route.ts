@@ -36,7 +36,7 @@ export async function POST(request: Request) {
   if (estilo === 'otro' && !libre && !estiloRef) return error('Escribí cómo es el estilo o subí una imagen de referencia.');
 
   if (b?.que === 'personaje') {
-    const descripcion = txt(b.descripcion, 600);
+    const descripcion = txt(b.descripcion, 2000);
     if (!descripcion) return error('Describí cómo es tu personaje.');
     const prompt = promptPersonaje({ nombre: txt(b.nombre, 40), descripcion }, estilo, libre, !!estiloRef);
     const input = estiloRef

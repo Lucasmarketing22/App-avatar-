@@ -406,7 +406,7 @@ export default function Anime(p: {
                   </label>
                   <div className="vr-nota" style={{ marginTop: 0, marginBottom: 8 }}>O crealo con la IA:</div>
                   <input className="input" style={{ width: '100%' }} aria-label={`Nombre del personaje ${letra}`} maxLength={40} value={x.nombre} onChange={(ev) => cambiarBorrador(i, { nombre: ev.target.value })} />
-                  <textarea className="textarea" rows={3} style={{ marginTop: 6 }} maxLength={600} aria-label={`Cómo es el personaje ${letra}`} placeholder={`Cómo es el personaje ${letra}: edad (adulto), pelo, ojos, ropa, algo que lo distinga`} value={x.descripcion} onChange={(ev) => cambiarBorrador(i, { descripcion: ev.target.value })} />
+                  <textarea className="textarea" rows={3} style={{ marginTop: 6 }} maxLength={2000} aria-label={`Cómo es el personaje ${letra}`} placeholder={`Cómo es el personaje ${letra}: edad (adulto), pelo, ojos, ropa, algo que lo distinga`} value={x.descripcion} onChange={(ev) => cambiarBorrador(i, { descripcion: ev.target.value })} />
                   <button className={`btn-grad ${ocupada(k) ? 'busy' : ''}`} style={{ width: '100%', marginTop: 8 }} disabled={!x.descripcion.trim() || ocupada(k)} onClick={() => crearPersonaje(i)}>
                     {ocupada(k) ? 'Dibujando…' : `🎨 Crear personaje ${letra} · ${usd(CREDITOS_IMAGEN)}`}
                   </button>
