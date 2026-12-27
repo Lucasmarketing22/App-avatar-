@@ -19,6 +19,10 @@ type Estado = {
   fotos: ({ id: string; url: string } | null)[];
   /** Video de referencia, ya cortado en partes. */
   partes: { url: string; dur: number }[];
+  /** El video subido, cuánto dura y cuántos segundos convertir (0 = todo). */
+  origen: string;
+  total: number;
+  cuanto: number;
   accion: string;
   formato: '9:16' | '16:9';
   dur: number;
@@ -33,7 +37,7 @@ type Estado = {
   final: string;
 };
 const VACIO: Estado = {
-  modo: '', fotos: [null, null], partes: [], accion: '', formato: '9:16', dur: 5,
+  modo: '', fotos: [null, null], partes: [], origen: '', total: 0, cuanto: 0, accion: '', formato: '9:16', dur: 5,
   estilo: 'cine', estiloLibre: '', estiloImagen: '', alta: false, sonido: 'original', quien: ['', ''],
   pendientes: {}, hechas: {}, final: '',
 };
@@ -128,15 +132,28 @@ export default function AnimeFacil(p: Props) {
       if (file.size > 100 * 1024 * 1024) throw new Error('El video pesa demasiado (máximo 100 MB).');
       marcar('video', 'Subiendo…');
       const url = await subirAMotion(file, 'anime', (pct) => marcar('video', `Subiendo… ${pct}%`));
-      marcar('video', 'Preparando…');
-      const res = await fetch('/api/anime/convertir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) });
-      const d = await res.json().catch(() => ({}));
-      if (!res.ok || !Array.isArray(d.partes)) throw new Error(d.error ?? 'No se pudo preparar el video.');
-      Object.values(e.pendientes).forEach((id) => soltadas.current.add(id));
-      setE((v) => ({ ...v, partes: d.partes, pendientes: {}, hechas: {}, final: '' }));
+      await preparar(url, 0);
     } catch (er) {
       setError(er instanceof Error ? er.message : 'No se pudo subir el video.');
     } finally { marcar('video', ''); }
+  }
+
+  /** Corta el video subido (entero o los primeros N segundos). No gasta créditos. */
+  async function preparar(url: string, cuanto: number) {
+    marcar('video', 'Preparando…');
+    const res = await fetch('/api/anime/convertir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url, hasta: cuanto }) });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok || !Array.isArray(d.partes)) throw new Error(d.error ?? 'No se pudo preparar el video.');
+    Object.values(e.pendientes).forEach((id) => soltadas.current.add(id));
+    setE((v) => ({ ...v, origen: url, total: Number(d.total) || 0, cuanto, partes: d.partes, pendientes: {}, hechas: {}, final: '' }));
+  }
+
+  async function elegirCuanto(cuanto: number) {
+    if (cuanto === e.cuanto || ocupado.video || creando || !e.origen) return;
+    setError('');
+    try { await preparar(e.origen, cuanto); }
+    catch (er) { setError(er instanceof Error ? er.message : 'No se pudo preparar el video.'); }
+    finally { marcar('video', ''); }
   }
 
   async function subirEstilo(ev: React.ChangeEvent<HTMLInputElement>) {
@@ -272,9 +289,18 @@ export default function AnimeFacil(p: Props) {
             <>
               <label className="an-grande">
                 <input type="file" accept="video/mp4,video/quicktime,video/webm" style={{ display: 'none' }} disabled={!!ocupado.video || creando} onChange={subirVideo} />
-                {ocupado.video || (e.partes.length ? `✅ Video de ${Math.round(e.partes.reduce((n, x) => n + x.dur, 0))} segundos · tocá para cambiarlo` : '⬆ Subir video')}
+                {ocupado.video || (e.partes.length ? `✅ Video de ${Math.round(e.total || e.partes.reduce((n, x) => n + x.dur, 0))} segundos · tocá para cambiarlo` : '⬆ Subir video')}
               </label>
               <p className="vr-nota">Hasta {MAX_VIDEO_REF} segundos. Usá videos tuyos o con permiso.</p>
+              {e.origen && e.total > 5 ? (
+                <>
+                  <label className="vr-tit chico">¿Cuánto querés convertir? (desde el principio)</label>
+                  <div className="lz-chips">
+                    {[5, 10, 20, 30].filter((n) => n < e.total - 0.5).map((n) => <button key={n} className={`opt ${e.cuanto === n ? 'on' : ''}`} disabled={!!ocupado.video || creando} onClick={() => elegirCuanto(n)}>{n} segundos</button>)}
+                    <button className={`opt ${e.cuanto === 0 ? 'on' : ''}`} disabled={!!ocupado.video || creando} onClick={() => elegirCuanto(0)}>Todo ({Math.round(e.total)} s)</button>
+                  </div>
+                </>
+              ) : null}
             </>
           )) : (
             <>

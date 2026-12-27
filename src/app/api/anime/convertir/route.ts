@@ -15,7 +15,7 @@ export const maxDuration = 300;
  * de hasta 10 s (lo que acepta el modelo) en MP4. No gasta créditos.
  */
 export async function POST(request: Request) {
-  const b = (await request.json().catch(() => null)) as { url?: unknown } | null;
+  const b = (await request.json().catch(() => null)) as { url?: unknown; hasta?: unknown } | null;
   const origen = urlDeMotion(b?.url);
   if (!origen) return NextResponse.json({ error: 'Subí un video.' }, { status: 400 });
 
@@ -28,7 +28,9 @@ export async function POST(request: Request) {
     if (!(total >= 2)) return { error: 'El video tiene que durar al menos 2 segundos.' };
     if (total > MAX_VIDEO_REF + 0.5) return { error: `El video puede durar hasta ${MAX_VIDEO_REF} segundos (este dura ${Math.round(total)}). Recortalo y volvé a subirlo.` };
 
-    const usar = Math.min(total, MAX_VIDEO_REF);
+    // "hasta": convertir solo los primeros N segundos (para gastar menos).
+    const hasta = Number(b?.hasta) > 0 ? Math.max(2, Number(b?.hasta)) : total;
+    const usar = Math.min(total, MAX_VIDEO_REF, hasta);
     const n = Math.max(1, Math.ceil((usar - 0.2) / MAX_PARTE));
     const largo = Math.min(MAX_PARTE, usar / n);
     const partes: { url: string; dur: number }[] = [];
@@ -45,9 +47,9 @@ export async function POST(request: Request) {
       if (!url) return { error: error ?? 'No se pudo guardar el video.' };
       partes.push({ url, dur: Math.round(largo * 10) / 10 });
     }
-    return { partes };
+    return { partes, total: Math.round(total * 10) / 10 };
   }).catch(() => ({ error: 'No se pudo preparar el video. Probá de nuevo.' }));
 
   if (!('partes' in r)) return NextResponse.json({ error: r.error }, { status: 400 });
-  return NextResponse.json({ partes: r.partes });
+  return NextResponse.json({ partes: r.partes, total: r.total });
 }
