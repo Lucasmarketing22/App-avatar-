@@ -42,8 +42,11 @@ const soloEstilo = (etiqueta: string) => `${etiqueta} is only the art style refe
 const REGLAS = 'Original characters, not from any existing anime, game or franchise. All characters are adults. No nudity, no gore.';
 
 export function promptPersonaje(p: { nombre: string; descripcion: string }, estilo: string, libre = '', conEstiloRef = false): string {
-  const ref = conEstiloRef ? ` ${soloEstilo('Reference image 1')}.` : '';
-  return `${estiloEn(estilo, libre)}.${ref} Character design of one original adult character: ${p.descripcion.trim()}. Single character, waist-up, facing the camera, neutral expression, plain light background, even lighting, no text, no watermark. ${REGLAS}`;
+  const base = 'Single character, waist-up, facing the camera, neutral expression, plain light background, even lighting, no text, no watermark.';
+  if (!conEstiloRef) return `${estiloEn(estilo, libre)}. Character design of one original adult character: ${p.descripcion.trim()}. ${base} ${REGLAS}`;
+  // Con foto de estilo: primero quién es (la descripción manda) y la foto solo dice cómo dibujarlo.
+  const extra = libre.trim() ? ` ${estiloEn(estilo, libre)}.` : '';
+  return `Draw a completely NEW original adult character following this description exactly: ${p.descripcion.trim()}. Use reference image 1 ONLY to copy its drawing style: line work, shading, color palette treatment, level of detail and proportions.${extra} The new character must NOT look like anyone in the reference image: different face, hair, eyes and clothes, only as described. Do not copy its characters, poses, objects, background or text. ${base} ${REGLAS}`;
 }
 
 /** ¿El texto de la acción ya trae diálogo? (una línea "DIÁLOGO: …" o frases entre comillas). */

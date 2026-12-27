@@ -51,10 +51,13 @@ export async function POST(request: Request) {
   const personajes = ids.map((id) => (items ?? []).find((p) => p.id === id)).filter((p): p is Personaje => !!p).slice(0, 4);
   const accion = txt(b?.accion, MAX_ACCION);
   if (!accion) return error('Escribí qué pasa en la escena.');
-  const refs = [...personajes.map((p) => p.imagen), ...(estiloRef ? [estiloRef] : [])];
+  // Con personajes guardados, ellos ya traen el estilo: la foto de estilo no se manda (así no se cuela quien aparece en ella).
+  const fotoEstilo = personajes.length ? '' : estiloRef;
+  const estiloTxt = libre || (personajes.length && estilo === 'otro' ? 'exactly the same drawing style as the character reference images' : '');
+  const refs = [...personajes.map((p) => p.imagen), ...(fotoEstilo ? [fotoEstilo] : [])];
 
   if (b?.que === 'imagen') {
-    const prompt = promptImagen(accion, personajes, estilo, libre, !!estiloRef);
+    const prompt = promptImagen(accion, personajes, estilo, estiloTxt, !!fotoEstilo);
     const modelo = refs.length ? 'google/nano-banana-edit' : 'google/nano-banana';
     const input = refs.length
       ? { prompt, image_urls: refs, aspect_ratio: aspect, output_format: 'jpeg' }
@@ -69,7 +72,7 @@ export async function POST(request: Request) {
   const dialogo = Array.isArray(b.dialogo) ? b.dialogo.slice(0, 2).map((l) => ({ quien: txt(l?.quien, 40), linea: txt(l?.linea, 160) })) : [];
   const animar = imagen.startsWith('https://');
   const conRefs = !animar && refs.length > 0;
-  const prompt = promptVideo({ accion, dialogo, personajes, estilo, libre, conEstiloRef: !!estiloRef, conReferencias: conRefs });
+  const prompt = promptVideo({ accion, dialogo, personajes, estilo, libre: estiloTxt, conEstiloRef: !!fotoEstilo, conReferencias: conRefs });
   const modelo = `kling-4.5-preview/${animar ? 'image-to-video' : conRefs ? 'reference-to-video' : 'text-to-video'}`;
   const input: Record<string, unknown> = {
     prompt, duration: dur, resolution,
