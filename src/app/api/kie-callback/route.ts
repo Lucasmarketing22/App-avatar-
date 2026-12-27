@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 import { terminarTarea } from '@/lib/tareas';
 
 export const runtime = 'nodejs';
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 /**
  * Kie avisa acá cuando una tarea termina. Guardamos el resultado desde el

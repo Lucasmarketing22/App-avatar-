@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 
 import {
-  DURACIONES, promptImagen, promptPersonaje, promptVideo,
+  DURACIONES, MAX_ACCION, promptImagen, promptPersonaje, promptVideo,
   type Linea, type Personaje,
 } from '@/lib/estudio/anime';
 import { esDeLaCuenta, readJson } from '@/lib/storage';
@@ -49,7 +49,7 @@ export async function POST(request: Request) {
   const { items } = await readJson<{ items: Personaje[] }>('anime', { items: [] });
   const ids = Array.isArray(b?.personajes) ? b!.personajes : [];
   const personajes = ids.map((id) => (items ?? []).find((p) => p.id === id)).filter((p): p is Personaje => !!p).slice(0, 4);
-  const accion = txt(b?.accion, 1200);
+  const accion = txt(b?.accion, MAX_ACCION);
   if (!accion) return error('Escribí qué pasa en la escena.');
   const refs = [...personajes.map((p) => p.imagen), ...(estiloRef ? [estiloRef] : [])];
 

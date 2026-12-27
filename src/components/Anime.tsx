@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { esperarTarea, subirImagen } from '@/lib/cliente/video';
 import {
-  CREDITOS_IMAGEN, DURACIONES, ESTILOS, KLING45_SEG,
+  CREDITOS_IMAGEN, DURACIONES, ESTILOS, KLING45_SEG, MAX_ACCION,
   type Calidad, type EscenaNovela, type EstiloId, type Linea, type Personaje,
 } from '@/lib/estudio/anime';
 
@@ -90,7 +90,11 @@ export default function Anime(p: {
     if (siguiendo.current.has(taskId)) return;
     siguiendo.current.add(taskId);
     try {
-      const r = await esperarTarea(taskId, () => vivo.current);
+      let r: Awaited<ReturnType<typeof esperarTarea>> | null = null;
+      for (let vuelta = 0; !r; vuelta++) {
+        try { r = await esperarTarea(taskId, () => vivo.current); }
+        catch (er) { if (vuelta >= 2 || !(er instanceof Error) || !er.message.startsWith('Tardó demasiado')) throw er; }
+      }
       setE((v) => ({ ...v, pendientes: sinClave(v.pendientes, k), hechas: { ...v.hechas, [k]: r.url } }));
       if (k === 'imagen' || k === 'personaje') props.current.onImagen({ url: r.url, prompt: 'Anime', refs: [], aspect: k === 'personaje' ? '3:4' : '9:16', credits: r.credits });
       else props.current.onVideo(r.url);
@@ -241,7 +245,7 @@ export default function Anime(p: {
 
   const quienes = (sel: string[], onSel: (ids: string[]) => void) => (
     <div className="lz-chips">
-      {personajes.map((x) => <button key={x.id} className={`opt ${sel.includes(x.id) ? 'on' : ''}`} onClick={() => onSel(alternar(sel, x.id))}>{x.nombre}</button>)}
+      {personajes.map((x) => <button key={x.id} className={`opt ${sel.includes(x.id) ? 'on' : ''}`} onClick={() => onSel(alternar(sel, x.id))}>{x.nombre}{sel.includes(x.id) ? ` · ${'ABCD'[sel.indexOf(x.id)] ?? ''}` : ''}</button>)}
     </div>
   );
 
@@ -354,7 +358,8 @@ export default function Anime(p: {
         {e.seccion === 'escena' ? (
           <>
             <label className="vr-tit chico">Qué pasa</label>
-            <textarea className="textarea" rows={3} maxLength={1200} placeholder="Ej: pelea de espadas al atardecer frente a un templo, hojas rojas volando" value={e.accion} onChange={(ev) => set({ accion: ev.target.value })} />
+            <textarea className="textarea" rows={6} maxLength={MAX_ACCION} placeholder="Ej: pelea de espadas al atardecer frente a un templo. También podés pegar un plano completo, toma por toma, con cámara, efectos y sonido." value={e.accion} onChange={(ev) => set({ accion: ev.target.value })} />
+            <p className="vr-nota">{e.accion.length.toLocaleString('es-AR')} de {MAX_ACCION.toLocaleString('es-AR')} letras. Si pegás un plano con “Personaje A” y “Personaje B”, A es el primero que elegís y B el segundo.</p>
             <button className={`btn-grad ${ocupada('imagen') ? 'busy' : ''}`} style={{ width: '100%', marginTop: 8 }} disabled={!e.accion.trim() || ocupada('imagen')}
               onClick={() => { if (confirmar('la imagen', CREDITOS_IMAGEN)) void pedir('imagen', { que: 'imagen', accion: e.accion, personajes: elegidos }); }}>
               {ocupada('imagen') ? 'Dibujando…' : `🖼️ Crear imagen · ${usd(CREDITOS_IMAGEN)}`}
@@ -411,7 +416,7 @@ export default function Anime(p: {
             return (
               <div key={s.uid} style={{ borderTop: '1px solid var(--line)', paddingTop: 10, marginTop: 10 }}>
                 <b style={{ fontSize: 14 }}>{i + 1}. {s.titulo}</b>
-                <textarea className="textarea" rows={3} style={{ marginTop: 6 }} maxLength={800} value={s.accion} onChange={(ev) => cambiarEscena(s.uid, { accion: ev.target.value })} />
+                <textarea className="textarea" rows={3} style={{ marginTop: 6 }} maxLength={MAX_ACCION} value={s.accion} onChange={(ev) => cambiarEscena(s.uid, { accion: ev.target.value })} />
                 {quienes(s.personajes, (ids) => cambiarEscena(s.uid, { personajes: ids }))}
                 {lineas(s.dialogo, (d) => cambiarEscena(s.uid, { dialogo: d }))}
                 {duraciones(s.dur, (d) => cambiarEscena(s.uid, { dur: d }))}
