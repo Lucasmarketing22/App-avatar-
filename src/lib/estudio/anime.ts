@@ -14,7 +14,7 @@ export type Calidad = '480p' | '1080p';
 export const KLING45_SEG: Record<Calidad, number> = { '480p': 11.8, '1080p': 44.2 };
 /** "Video a anime" (wan/2-7-videoedit, docs.kie.ai): partes de 2 a 10 s; 16 créditos por segundo en 720p y 24 en 1080p. */
 export const MAX_PARTE = 10;
-export const MAX_VIDEO_REF = 30;
+export const MAX_VIDEO_REF = 60;
 export type CalidadConv = '720p' | '1080p';
 export const WAN_SEG: Record<CalidadConv, number> = { '720p': 16, '1080p': 24 };
 
