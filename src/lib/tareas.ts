@@ -29,6 +29,8 @@ export type Tarea = {
   aspect?: string;
   /** Video subido CON sonido: se le pega ese audio al video final. */
   audio?: string;
+  /** Dibujos (Anime): sin el grano de foto. */
+  sinGrano?: boolean;
   /** Segundos del video de referencia (Motion): para saber cuánto cuesta cada segundo. */
   dur?: number;
   url?: string;
@@ -212,7 +214,7 @@ async function terminarDe(taskId: string, ficha: Tarea | null, duena: string): P
       }
     } else {
       // Grano fotográfico automático (solo imágenes): realismo sin tocar la cara.
-      const conGrano = await aplicarGrano(bytes);
+      const conGrano = ficha?.sinGrano ? null : await aplicarGrano(bytes);
       if (conGrano) { bytes = new Uint8Array(conGrano); ct = 'image/jpeg'; ext = 'jpg'; }
     }
 

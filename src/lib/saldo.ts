@@ -3,6 +3,7 @@ import 'server-only';
 import { leerCostos } from '@/lib/costos';
 import { cuentaActual, esAdmin, versionSesion } from '@/lib/cuenta';
 import { leerCuenta } from '@/lib/cuentas';
+import { KLING45_SEG } from '@/lib/estudio/anime';
 import { claveKie, SIN_CLAVE } from '@/lib/ia/clave';
 import { borrarSinCuenta, listarTodo, readJsonEn, writeJsonEn } from '@/lib/storage';
 
@@ -209,6 +210,7 @@ const RESERVA_SIN_DATOS = 200;
 export async function estimarKie(model: string, input: Record<string, unknown>, dur?: number): Promise<number> {
   const d = Number(dur ?? input.duration) || 0;
   if (model === 'gemini-omni-video' && OMNI[d]) return OMNI[d];
+  if (model.startsWith('kling-4.5-preview/') && d > 0) return d * KLING45_SEG[input.resolution === '1080p' ? '1080p' : '480p'];
   if (model === 'kling-3.0/video' && d > 0) return d * (input.mode === 'pro' ? 27 : 20);
   if (model === 'bytedance/seedance-2-5' && d > 0) return d * (SEEDANCE_SEG[String(input.resolution)] ?? SEEDANCE_SEG['720p']);
   // Topaz (mejorar un video): 8 créditos por segundo en x1/x2 y 14 en x4 (kie.ai/topaz-video-upscaler).
