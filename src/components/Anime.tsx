@@ -280,20 +280,18 @@ export default function Anime(p: {
           {ESTILOS.map((x) => <button key={x.id} className={`opt ${e.estilo === x.id ? 'on' : ''}`} onClick={() => set({ estilo: x.id })}>{x.label}</button>)}
         </div>
         {e.estilo === 'otro' ? (
-          <>
-            <textarea className="textarea" rows={2} maxLength={300} placeholder="Cómo es el estilo (ej: caricatura 3D, ojos grandes, colores cálidos, como de comedia de pareja)" value={e.estiloLibre} onChange={(ev) => set({ estiloLibre: ev.target.value })} />
-            <div className="vr-fila">
-              {e.estiloImagen ? <span className="vr-th"><Image src={e.estiloImagen} alt="Referencia de estilo" fill sizes="54px" /></span> : null}
-              <label className="btn-soft vr-lbl" style={{ flex: 1, padding: '10px 12px' }}>
-                <input type="file" accept="image/png,image/jpeg,image/webp" style={{ display: 'none' }} disabled={subiendo} onChange={subirEstilo} />
-                {subiendo ? 'Subiendo…' : e.estiloImagen ? '🔄 Cambiar imagen de estilo' : '⬆ Subir imagen con ese estilo'}
-              </label>
-              {e.estiloImagen ? <button className="btn-ghost" onClick={() => set({ estiloImagen: '' })}>Quitar</button> : null}
-            </div>
-            <p className="vr-nota">Sirve una captura de un video que te guste: se copia la forma de dibujar, no los personajes.</p>
-            {error('estilo')}
-          </>
+          <textarea className="textarea" rows={2} maxLength={300} placeholder="Cómo es el estilo (opcional si subís una foto). Ej: caricatura 3D, ojos grandes, colores cálidos" value={e.estiloLibre} onChange={(ev) => set({ estiloLibre: ev.target.value })} />
         ) : null}
+        <div className="vr-fila">
+          {e.estilo === 'otro' && e.estiloImagen ? <span className="vr-th"><Image src={e.estiloImagen} alt="Foto de referencia del estilo" fill sizes="54px" /></span> : null}
+          <label className="btn-soft vr-lbl" style={{ flex: 1, padding: '10px 12px' }}>
+            <input type="file" accept="image/png,image/jpeg,image/webp" style={{ display: 'none' }} disabled={subiendo} onChange={subirEstilo} />
+            {subiendo ? 'Subiendo…' : e.estilo === 'otro' && e.estiloImagen ? '🔄 Cambiar la foto de estilo' : '📷 Copiar el estilo de una foto'}
+          </label>
+          {e.estilo === 'otro' && e.estiloImagen ? <button className="btn-ghost" onClick={() => set({ estiloImagen: '', ...(e.estiloLibre.trim() ? {} : { estilo: 'cine' as EstiloId }) })}>Quitar</button> : null}
+        </div>
+        <p className="vr-nota">De la foto se copia solo la forma de dibujar. Los personajes salen según lo que escribas de cada uno.</p>
+        {error('estilo')}
         <div className="lz-chips">
           <button className={`opt ${e.calidad === '480p' ? 'on' : ''}`} onClick={() => set({ calidad: '480p' })}>480p · {usd(KLING45_SEG['480p'] * 60)} el minuto</button>
           <button className={`opt ${e.calidad === '1080p' ? 'on' : ''}`} onClick={() => set({ calidad: '1080p' })}>1080p · {usd(KLING45_SEG['1080p'] * 60)} el minuto</button>
@@ -319,16 +317,7 @@ export default function Anime(p: {
         <label className="vr-tit chico">Nuevo personaje</label>
         <input className="input" style={{ width: '100%' }} placeholder="Nombre (ej: Kaede)" maxLength={40} value={e.nombre} onChange={(ev) => set({ nombre: ev.target.value })} />
         <textarea className="textarea" rows={3} style={{ marginTop: 6 }} maxLength={600} placeholder="Cómo es: edad (adulto), pelo, ojos, ropa, algo que lo distinga" value={e.descripcion} onChange={(ev) => set({ descripcion: ev.target.value })} />
-        <div className="vr-fila">
-          {e.estilo === 'otro' && e.estiloImagen ? <span className="vr-th"><Image src={e.estiloImagen} alt="Foto de estilo del personaje" fill sizes="54px" /></span> : null}
-          <label className="btn-soft vr-lbl" style={{ flex: 1, padding: '10px 12px' }}>
-            <input type="file" accept="image/png,image/jpeg,image/webp" style={{ display: 'none' }} disabled={subiendo} onChange={subirEstilo} />
-            {subiendo ? 'Subiendo…' : e.estilo === 'otro' && e.estiloImagen ? '🔄 Cambiar foto de estilo' : '📷 Foto de referencia del estilo (opcional)'}
-          </label>
-          {e.estilo === 'otro' && e.estiloImagen ? <button className="btn-ghost" onClick={() => set({ estiloImagen: '', ...(e.estiloLibre.trim() ? {} : { estilo: 'cine' as EstiloId }) })}>Quitar</button> : null}
-        </div>
-        <p className="vr-nota">El personaje sale dibujado como en la foto (no copia lo que aparece en ella).</p>
-        {error('estilo')}
+        {e.estilo === 'otro' && e.estiloImagen ? <p className="vr-nota">✅ Se va a dibujar con el estilo de tu foto (arriba).</p> : null}
         <button className={`btn-grad ${ocupada('personaje') ? 'busy' : ''}`} style={{ width: '100%', marginTop: 8 }} disabled={!e.descripcion.trim() || ocupada('personaje')} onClick={crearPersonaje}>
           {ocupada('personaje') ? 'Dibujando…' : `🎨 Crear imagen · ${usd(CREDITOS_IMAGEN)}`}
         </button>
