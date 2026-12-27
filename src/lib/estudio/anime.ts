@@ -12,6 +12,25 @@ export type Personaje = { id: string; nombre: string; descripcion: string; image
 
 export type Calidad = '480p' | '1080p';
 export const KLING45_SEG: Record<Calidad, number> = { '480p': 11.8, '1080p': 44.2 };
+/** "Video a anime" (wan/2-7-videoedit, docs.kie.ai): partes de 2 a 10 s; 16 créditos por segundo en 720p y 24 en 1080p. */
+export const MAX_PARTE = 10;
+export const MAX_VIDEO_REF = 30;
+export type CalidadConv = '720p' | '1080p';
+export const WAN_SEG: Record<CalidadConv, number> = { '720p': 16, '1080p': 24 };
+
+export function promptConvertir(o: { personajes: Personaje[]; quien: string[]; estilo: string; libre?: string; conHoja: boolean; extra?: string }): string {
+  const { personajes, quien, estilo, libre = '', conHoja, extra = '' } = o;
+  const partes = [`Redraw the whole input video. ${estiloEn(estilo, libre)}. Keep exactly the same motion, timing, choreography, camera movement, framing and background layout as the input video.`];
+  if (conHoja) partes.push(`The reference image shows ${personajes.map((p, i) => `${p.nombre} ${i === 0 ? 'on the left' : 'on the right'}`).join(' and ')}.`);
+  personajes.forEach((p, i) => {
+    const cual = quien[i]?.trim() || (personajes.length === 1 ? 'the main person' : i === 0 ? 'the person on the left' : 'the person on the right');
+    partes.push(`In the input video, ${cual} becomes ${p.nombre}${p.descripcion ? `: ${p.descripcion}` : ''}. Keep this same face, hair, body and clothes for ${p.nombre} in every frame.`);
+  });
+  if (extra.trim()) partes.push(extra.trim());
+  partes.push(REGLAS);
+  return partes.join('\n').slice(0, 5000);
+}
+
 export const DURACIONES = [5, 8, 10, 15, 20, 30];
 /** Letras que entran en "qué pasa" (para pegar un plano completo, toma por toma). */
 export const MAX_ACCION = 15000;

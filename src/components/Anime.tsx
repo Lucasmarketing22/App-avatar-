@@ -3,10 +3,10 @@
 import Image from 'next/image';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { esperarTarea, subirImagen } from '@/lib/cliente/video';
+import { duracionArchivo, esperarTarea, subirAMotion, subirImagen } from '@/lib/cliente/video';
 import {
-  CREDITOS_IMAGEN, DURACIONES, ESTILOS, KLING45_SEG, MAX_ACCION,
-  type Calidad, type EscenaNovela, type EstiloId, type Linea, type Personaje,
+  CREDITOS_IMAGEN, DURACIONES, ESTILOS, KLING45_SEG, MAX_ACCION, MAX_PARTE, MAX_VIDEO_REF, WAN_SEG,
+  type Calidad, type CalidadConv, type EscenaNovela, type EstiloId, type Linea, type Personaje,
 } from '@/lib/estudio/anime';
 
 const fmt = (n: number) => Math.round(n).toLocaleString('es-AR');
@@ -18,7 +18,13 @@ type Escena = EscenaNovela & { uid: string };
 
 /** Lo que se recuerda en este dispositivo (incluye lo que se está creando, para no perderlo al cerrar). */
 type Estado = {
-  seccion: 'escena' | 'novela';
+  seccion: 'escena' | 'novela' | 'convertir';
+  /** "Video a anime": las partes del video subido y cómo redibujarlas. */
+  partes: { url: string; dur: number }[];
+  quien: string[];
+  sonido: 'original' | 'nuevo';
+  calidadConv: CalidadConv;
+  convertido: string;
   estilo: EstiloId;
   /** Con "Otro estilo": cómo es y/o una imagen de referencia. */
   estiloLibre: string;
@@ -46,7 +52,7 @@ type Estado = {
   episodio: string;
 };
 const VACIO: Estado = {
-  seccion: 'escena', estilo: 'cine', estiloLibre: '', estiloImagen: '', calidad: '480p', formato: '9:16',
+  seccion: 'escena', partes: [], quien: ['', ''], sonido: 'original', calidadConv: '720p', convertido: '', estilo: 'cine', estiloLibre: '', estiloImagen: '', calidad: '480p', formato: '9:16',
   casilleros: ['', '', '', ''], borradores: [], cuantos: 2,
   accion: '', dialogo: SIN_LINEAS(), dur: 8,
   idea: '', cuantas: 6, titulo: '', escenas: [], pendientes: {}, hechas: {}, episodio: '',
@@ -88,6 +94,7 @@ export default function Anime(p: {
   const [guardando, setGuardando] = useState(false);
   const [subiendo, setSubiendo] = useState(false);
   const [subiendoEn, setSubiendoEn] = useState(-1);
+  const [preparando, setPreparando] = useState('');
   const [errores, setErrores] = useState<Record<string, string>>({});
   const vivo = useRef(true);
   const siguiendo = useRef(new Set<string>());
@@ -146,8 +153,8 @@ export default function Anime(p: {
   const trabajando = Object.keys(e.pendientes).length + enviando.length;
   const onTrabajo = p.onTrabajo;
   useEffect(() => {
-    onTrabajo(uniendo ? '🌸 Anime: uniendo las escenas…' : escribiendo ? '🌸 Anime: escribiendo el episodio…' : trabajando ? `🌸 Anime: creando ${trabajando === 1 ? '1 cosa' : `${trabajando} cosas`}…` : '');
-  }, [trabajando, escribiendo, uniendo, onTrabajo]);
+    onTrabajo(uniendo ? '🌸 Anime: uniendo las partes…' : preparando ? '🌸 Anime: preparando tu video…' : escribiendo ? '🌸 Anime: escribiendo el episodio…' : trabajando ? `🌸 Anime: creando ${trabajando === 1 ? '1 cosa' : `${trabajando} cosas`}…` : '');
+  }, [trabajando, escribiendo, uniendo, preparando, onTrabajo]);
 
   const ocupada = (k: string) => !!e.pendientes[k] || enviando.includes(k);
 
@@ -303,6 +310,59 @@ export default function Anime(p: {
     } finally { if (vivo.current) setUniendo(false); }
   }
 
+  /* ---------- Video a anime ---------- */
+
+  async function subirReferencia(ev: React.ChangeEvent<HTMLInputElement>) {
+    const file = ev.target.files?.[0]; ev.target.value = '';
+    if (!file || preparando) return;
+    falla('conv', '');
+    try {
+      setPreparando('Revisando el video…');
+      const dur = await duracionArchivo(file);
+      if (dur > MAX_VIDEO_REF + 0.5) throw new Error(`El video puede durar hasta ${MAX_VIDEO_REF} segundos (este dura ${Math.round(dur)}). Recortalo y volvé a subirlo.`);
+      if (file.size > 100 * 1024 * 1024) throw new Error('El video pesa más de 100 MB.');
+      setPreparando('Subiendo el video…');
+      const url = await subirAMotion(file, 'anime', (pct) => setPreparando(`Subiendo el video… ${pct}%`));
+      setPreparando('Preparando las partes…');
+      const res = await fetch('/api/anime/convertir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || !Array.isArray(d.partes)) throw new Error(d.error ?? 'No se pudo preparar el video.');
+      // Video nuevo: se borra lo del anterior.
+      Object.entries(e.pendientes).forEach(([k, id]) => { if (k.startsWith('conv:')) soltadas.current.add(id); });
+      const limpiar = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith('conv:')));
+      setErrores({});
+      setE((v) => ({ ...v, partes: d.partes, convertido: '', pendientes: limpiar(v.pendientes), hechas: limpiar(v.hechas) }));
+    } catch (er) {
+      falla('conv', er instanceof Error ? er.message : 'No se pudo subir el video.');
+    } finally { if (vivo.current) setPreparando(''); }
+  }
+
+  const costoParte = (dur: number) => dur * WAN_SEG[e.calidadConv];
+  const convertidas = e.partes.map((_, i) => e.hechas[`conv:${i}`]).filter((u): u is string => !!u);
+  const porConvertir = e.partes.map((x, i) => ({ ...x, i })).filter((x) => !e.hechas[`conv:${x.i}`] && !ocupada(`conv:${x.i}`));
+
+  function convertir(cuales: { url: string; dur: number; i: number }[]) {
+    if (!cuales.length) return;
+    const total = cuales.reduce((n, x) => n + costoParte(x.dur), 0);
+    if (!confirmar(cuales.length === 1 ? 'el video en anime' : `${cuales.length} partes en anime`, total)) return;
+    set({ convertido: '' });
+    cuales.forEach((x) => { void pedir(`conv:${x.i}`, { que: 'convertir', parte: x.url, segundos: x.dur, calidad: e.calidadConv, personajes: elegidos.slice(0, 2), quien: e.quien, sonido: e.sonido }); });
+  }
+
+  async function unirConvertido() {
+    if (uniendo || convertidas.length < 2) return;
+    setUniendo(true); falla('unirconv', '');
+    try {
+      const res = await fetch('/api/anime/unir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ urls: convertidas }) });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || !d.url) throw new Error(d.error ?? 'No se pudieron unir las partes.');
+      set({ convertido: d.url as string });
+      p.onVideo(d.url as string);
+    } catch (er) {
+      falla('unirconv', er instanceof Error ? er.message : 'No se pudieron unir las partes.');
+    } finally { if (vivo.current) setUniendo(false); }
+  }
+
   /* ---------- Pantalla ---------- */
 
   const error = (k: string) => (
@@ -448,12 +508,66 @@ export default function Anime(p: {
         <div className="lz-chips">
           <button className={`opt ${e.seccion === 'escena' ? 'on' : ''}`} onClick={() => set({ seccion: 'escena' })}>🖼️ Imagen o video</button>
           <button className={`opt ${e.seccion === 'novela' ? 'on' : ''}`} onClick={() => set({ seccion: 'novela' })}>📖 Novela</button>
+          <button className={`opt ${e.seccion === 'convertir' ? 'on' : ''}`} onClick={() => set({ seccion: 'convertir' })}>🎞️ Video a anime</button>
         </div>
         <p className="vr-nota">{elegidos.length
           ? <>Aparecen: <b>{LETRAS.map((l, i) => (enCasillero(i) ? `${l} = ${enCasillero(i)!.nombre}` : '')).filter(Boolean).join(' · ')}</b> (los de los recuadros de arriba).</>
           : 'Sin personajes guardados también podés crear, pero con ellos salen con la misma cara cada vez.'}</p>
 
-        {e.seccion === 'escena' ? (
+        {e.seccion === 'convertir' ? (
+          <>
+            <p className="vr-nota">Subís un video y sale redibujado, con los mismos movimientos y cámara. Si elegiste Personaje A y B arriba, reemplazan a las personas del video.</p>
+            <label className="btn-soft vr-lbl" style={{ display: 'block', padding: '12px', marginTop: 8, textAlign: 'center' }}>
+              <input type="file" accept="video/mp4,video/quicktime,video/webm" style={{ display: 'none' }} disabled={!!preparando} onChange={subirReferencia} />
+              {preparando || (e.partes.length ? '🔄 Subir otro video' : `⬆ Subir video (hasta ${MAX_VIDEO_REF} segundos)`)}
+            </label>
+            {error('conv')}
+            <p className="vr-nota">Usá videos tuyos o con permiso: el resultado es el mismo video redibujado.</p>
+            {e.partes.length ? (
+              <>
+                {elegidos.slice(0, 2).map((id, i) => (
+                  <label key={id} className="vr-tit chico" style={{ display: 'block' }}>En tu video, ¿quién es {personajes.find((x) => x.id === id)?.nombre}?
+                    <input className="input" style={{ width: '100%', marginTop: 4 }} maxLength={120} placeholder={i === 0 ? 'Ej: el de remera blanca (o dejalo vacío: el de la izquierda)' : 'Ej: el de negro (o dejalo vacío: el de la derecha)'} value={e.quien[i] ?? ''}
+                      onChange={(ev) => set({ quien: [0, 1].map((j) => (j === i ? ev.target.value : e.quien[j] ?? '')) })} />
+                  </label>
+                ))}
+                <label className="vr-tit chico">Calidad</label>
+                <div className="lz-chips">
+                  <button className={`opt ${e.calidadConv === '720p' ? 'on' : ''}`} onClick={() => set({ calidadConv: '720p' })}>720p</button>
+                  <button className={`opt ${e.calidadConv === '1080p' ? 'on' : ''}`} onClick={() => set({ calidadConv: '1080p' })}>1080p</button>
+                </div>
+                <label className="vr-tit chico">Sonido</label>
+                <div className="lz-chips">
+                  <button className={`opt ${e.sonido === 'original' ? 'on' : ''}`} onClick={() => set({ sonido: 'original' })}>El del video</button>
+                  <button className={`opt ${e.sonido === 'nuevo' ? 'on' : ''}`} onClick={() => set({ sonido: 'nuevo' })}>Nuevo (lo hace la IA)</button>
+                </div>
+                {e.partes.length > 1 ? <p className="vr-nota">El video se hace en {e.partes.length} partes de hasta {MAX_PARTE} segundos y después se unen.</p> : null}
+                {e.partes.map((x, i) => {
+                  const k = `conv:${i}`;
+                  return (
+                    <div key={x.url} className="an-casillero">
+                      <div className="an-letra">{e.partes.length > 1 ? `Parte ${i + 1}` : 'Tu video'} · {Math.round(x.dur)} s{e.hechas[k] ? ' ✅' : ''}</div>
+                      <button className={`btn-soft ${ocupada(k) ? 'busy' : ''}`} style={{ width: '100%', padding: '10px 12px' }} disabled={ocupada(k)} onClick={() => convertir([{ ...x, i }])}>
+                        {ocupada(k) ? 'Redibujando (tarda unos minutos)…' : `${e.hechas[k] ? '🔄 Volver a hacer' : '🎨 Pasar a anime'} · ${usd(costoParte(x.dur))}`}
+                      </button>
+                      {e.hechas[k] ? video(e.hechas[k]) : null}
+                      {error(k)}
+                    </div>
+                  );
+                })}
+                {porConvertir.length > 1 ? <button className="btn-grad shine" style={{ width: '100%', marginTop: 12 }} onClick={() => convertir(porConvertir)}>🎨 Pasar las {porConvertir.length} partes · {usd(porConvertir.reduce((n, x) => n + costoParte(x.dur), 0))}</button> : null}
+                {e.partes.length > 1 ? (
+                  <button className={`btn-grad ${uniendo ? 'busy' : ''}`} style={{ width: '100%', marginTop: 10 }} disabled={convertidas.length < e.partes.length || uniendo} onClick={unirConvertido}>
+                    {uniendo ? 'Uniendo…' : '🎞️ Unir las partes (sin costo)'}
+                  </button>
+                ) : null}
+                {error('unirconv')}
+                {e.convertido ? video(e.convertido) : null}
+                <p className="vr-nota">⏳ Los videos se borran solos a los 2 días: guardalo antes.</p>
+              </>
+            ) : null}
+          </>
+        ) : e.seccion === 'escena' ? (
           <>
             <label className="vr-tit chico">Qué pasa</label>
             <textarea className="textarea" rows={6} maxLength={MAX_ACCION} placeholder="Ej: pelea de espadas al atardecer frente a un templo. También podés pegar un plano completo, toma por toma, con cámara, efectos y sonido." value={e.accion} onChange={(ev) => set({ accion: ev.target.value })} />
