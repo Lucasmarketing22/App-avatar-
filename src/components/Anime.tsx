@@ -24,11 +24,12 @@ type Estado = {
   estiloLibre: string;
   estiloImagen: string;
   calidad: Calidad;
-  /** Personaje que se está armando. */
-  nombre: string;
-  descripcion: string;
+  /** Casilleros A, B, C, D: el personaje guardado de cada uno ('' = vacío) y lo que se está armando. */
+  casilleros: string[];
+  borradores: { nombre: string; descripcion: string }[];
+  /** Cuántos casilleros se muestran (2 a 4). */
+  cuantos: number;
   /** Escena suelta. */
-  elegidos: string[];
   accion: string;
   dialogo: Linea[];
   dur: number;
@@ -37,17 +38,20 @@ type Estado = {
   cuantas: number;
   titulo: string;
   escenas: Escena[];
-  /** Por clave ('personaje', 'imagen', 'video', 'escena:<uid>'): la tarea en curso y el resultado. */
+  /** Por clave ('personaje:0', 'imagen', 'video', 'escena:<uid>'): la tarea en curso y el resultado. */
   pendientes: Record<string, string>;
   hechas: Record<string, string>;
   episodio: string;
 };
 const VACIO: Estado = {
-  seccion: 'escena', estilo: 'cine', estiloLibre: '', estiloImagen: '', calidad: '480p', nombre: '', descripcion: '',
-  elegidos: [], accion: '', dialogo: SIN_LINEAS(), dur: 8,
+  seccion: 'escena', estilo: 'cine', estiloLibre: '', estiloImagen: '', calidad: '480p',
+  casilleros: ['', '', '', ''], borradores: [], cuantos: 2,
+  accion: '', dialogo: SIN_LINEAS(), dur: 8,
   idea: '', cuantas: 6, titulo: '', escenas: [], pendientes: {}, hechas: {}, episodio: '',
 };
 const CLAVE = 'musa-anime-v1';
+
+const LETRAS = ['A', 'B', 'C', 'D'];
 
 const sinClave = <T,>(o: Record<string, T>, k: string) => Object.fromEntries(Object.entries(o).filter(([x]) => x !== k));
 
@@ -79,7 +83,14 @@ export default function Anime(p: {
   const falla = (k: string, m: string) => setErrores((v) => ({ ...v, [k]: m }));
 
   useEffect(() => {
-    try { const g = localStorage.getItem(CLAVE); if (g) setE({ ...VACIO, ...JSON.parse(g) }); } catch { /* */ }
+    try {
+      const g = localStorage.getItem(CLAVE);
+      if (g) {
+        const v = JSON.parse(g) as Partial<Estado> & { elegidos?: string[] };
+        const casilleros = v.casilleros ?? LETRAS.map((_, i) => v.elegidos?.[i] ?? '');
+        setE({ ...VACIO, ...v, casilleros, cuantos: v.cuantos ?? Math.max(2, casilleros.filter(Boolean).length) });
+      }
+    } catch { /* */ }
     setListo(true);
     fetch('/api/anime/personajes').then((r) => r.json()).then((d) => setPersonajes(Array.isArray(d.items) ? d.items : [])).catch(() => undefined).finally(() => setCargando(false));
   }, []);
@@ -96,7 +107,7 @@ export default function Anime(p: {
         catch (er) { if (vuelta >= 2 || !(er instanceof Error) || !er.message.startsWith('Tardó demasiado')) throw er; }
       }
       setE((v) => ({ ...v, pendientes: sinClave(v.pendientes, k), hechas: { ...v.hechas, [k]: r.url } }));
-      if (k === 'imagen' || k === 'personaje') props.current.onImagen({ url: r.url, prompt: 'Anime', refs: [], aspect: k === 'personaje' ? '3:4' : '9:16', credits: r.credits });
+      if (k === 'imagen' || k.startsWith('personaje')) props.current.onImagen({ url: r.url, prompt: 'Anime', refs: [], aspect: k === 'imagen' ? '9:16' : '3:4', credits: r.credits });
       else props.current.onVideo(r.url);
       props.current.onSaldo();
     } catch (er) {
@@ -151,36 +162,51 @@ export default function Anime(p: {
 
   /* ---------- Personajes ---------- */
 
-  function crearPersonaje() {
-    if (!confirmar('la imagen del personaje', CREDITOS_IMAGEN)) return;
-    void pedir('personaje', { que: 'personaje', nombre: e.nombre, descripcion: e.descripcion });
+  const borrador = (i: number) => e.borradores[i] ?? { nombre: `Personaje ${LETRAS[i]}`, descripcion: '' };
+  const cambiarBorrador = (i: number, x: Partial<{ nombre: string; descripcion: string }>) => setE((v) => {
+    const borradores = LETRAS.map((l, j) => v.borradores[j] ?? { nombre: `Personaje ${l}`, descripcion: '' });
+    borradores[i] = { ...borradores[i], ...x };
+    return { ...v, borradores };
+  });
+  const ponerEn = (i: number, id: string) => setE((v) => ({ ...v, casilleros: LETRAS.map((_, j) => (j === i ? id : v.casilleros[j] === id && id ? '' : v.casilleros[j] ?? '')), cuantos: Math.max(v.cuantos, i + 1) }));
+
+  function crearPersonaje(i: number) {
+    if (!confirmar(`la imagen del personaje ${LETRAS[i]}`, CREDITOS_IMAGEN)) return;
+    const x = borrador(i);
+    void pedir(`personaje:${i}`, { que: 'personaje', nombre: x.nombre, descripcion: x.descripcion });
   }
 
-  async function guardarPersonaje() {
-    const imagen = e.hechas.personaje;
+  async function guardarPersonaje(i: number) {
+    const k = `personaje:${i}`;
+    const imagen = e.hechas[k];
+    const x = borrador(i);
     if (!imagen || guardando) return;
-    if (!e.nombre.trim()) { falla('personaje', 'Poné el nombre del personaje.'); return; }
-    setGuardando(true); falla('personaje', '');
+    if (!x.nombre.trim()) { falla(k, 'Poné el nombre del personaje.'); return; }
+    setGuardando(true); falla(k, '');
     try {
-      const res = await fetch('/api/anime/personajes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nombre: e.nombre, descripcion: e.descripcion, imagen }) });
+      const res = await fetch('/api/anime/personajes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nombre: x.nombre, descripcion: x.descripcion, imagen }) });
       const d = await res.json().catch(() => ({}));
       if (!res.ok || !d.id) throw new Error(d.error ?? 'No se pudo guardar.');
       setPersonajes((l) => [d as Personaje, ...l]);
-      setE((v) => ({ ...v, nombre: '', descripcion: '', hechas: sinClave(v.hechas, 'personaje'), elegidos: [...v.elegidos, d.id as string].slice(-4) }));
+      ponerEn(i, d.id as string);
+      setE((v) => ({ ...v, hechas: sinClave(v.hechas, k) }));
     } catch (er) {
-      falla('personaje', er instanceof Error ? er.message : 'No se pudo guardar.');
+      falla(k, er instanceof Error ? er.message : 'No se pudo guardar.');
     } finally { setGuardando(false); }
   }
 
   async function borrarPersonaje(x: Personaje) {
-    if (!window.confirm(`¿Borrar a ${x.nombre}?`)) return;
+    if (!window.confirm(`¿Borrar a ${x.nombre} para siempre?`)) return;
     await fetch(`/api/anime/personajes?id=${encodeURIComponent(x.id)}`, { method: 'DELETE' }).catch(() => undefined);
     setPersonajes((l) => l.filter((y) => y.id !== x.id));
-    set({ elegidos: e.elegidos.filter((id) => id !== x.id) });
+    setE((v) => ({ ...v, casilleros: v.casilleros.map((id) => (id === x.id ? '' : id)) }));
   }
 
   const alternar = (l: string[], id: string) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id].slice(-4));
-  const elegidos = e.elegidos.filter((id) => personajes.some((x) => x.id === id));
+  const enCasillero = (i: number) => personajes.find((x) => x.id === e.casilleros[i]);
+  /** Los que aparecen en la escena, en orden A, B, C, D. */
+  const elegidos = LETRAS.map((_, i) => enCasillero(i)?.id).filter((id): id is string => !!id);
+  const sueltos = personajes.filter((x) => !elegidos.includes(x.id));
 
   /* ---------- Novela ---------- */
 
@@ -300,35 +326,56 @@ export default function Anime(p: {
 
       <div className="panel vr-paso">
         <div className="vr-tit"><span className="vr-n">2</span> Tus personajes</div>
-        {cargando ? <p className="vr-nota" style={{ marginTop: 0 }}>Cargando…</p> : null}
-        {personajes.length ? (
-          <div className="vr-fotos" style={{ marginTop: 0 }}>
-            {personajes.map((x) => (
-              <div key={x.id}>
-                <div className="vr-big" style={{ aspectRatio: '3 / 4' }}>
-                  <Image src={x.imagen} alt={x.nombre} fill sizes="200px" />
-                  <button className="xbtn" aria-label={`Borrar ${x.nombre}`} onClick={() => borrarPersonaje(x)}>×</button>
+        <p className="vr-nota" style={{ marginTop: 0 }}>Cada recuadro es un personaje distinto. Creá el A y después el B.</p>
+        {e.estilo === 'otro' && e.estiloImagen ? <p className="vr-nota">✅ Se dibujan con el estilo de tu foto (arriba).</p> : null}
+        {cargando ? <p className="vr-nota">Cargando…</p> : null}
+        {LETRAS.slice(0, e.cuantos).map((letra, i) => {
+          const guardado = enCasillero(i);
+          const k = `personaje:${i}`;
+          const x = borrador(i);
+          return (
+            <div key={letra} className="an-casillero">
+              <div className="an-letra">Personaje {letra}{guardado ? ' ✅' : ''}</div>
+              {guardado ? (
+                <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                  <div className="vr-big" style={{ width: 90, flex: 'none', aspectRatio: '3 / 4' }}><Image src={guardado.imagen} alt={guardado.nombre} fill sizes="90px" /></div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <b>{guardado.nombre}</b>
+                    <div className="vr-nota">{guardado.descripcion}</div>
+                    <div className="vr-fila">
+                      <button className="btn-soft" onClick={() => ponerEn(i, '')}>Cambiar</button>
+                      <button className="btn-ghost" onClick={() => borrarPersonaje(guardado)}>🗑 Borrar</button>
+                    </div>
+                  </div>
                 </div>
-                <div style={{ fontSize: 12, fontWeight: 700, textAlign: 'center', marginTop: 4 }}>{x.nombre}</div>
-              </div>
-            ))}
-          </div>
-        ) : null}
-        <label className="vr-tit chico">Nuevo personaje</label>
-        <input className="input" style={{ width: '100%' }} placeholder="Nombre (ej: Kaede)" maxLength={40} value={e.nombre} onChange={(ev) => set({ nombre: ev.target.value })} />
-        <textarea className="textarea" rows={3} style={{ marginTop: 6 }} maxLength={600} placeholder="Cómo es: edad (adulto), pelo, ojos, ropa, algo que lo distinga" value={e.descripcion} onChange={(ev) => set({ descripcion: ev.target.value })} />
-        {e.estilo === 'otro' && e.estiloImagen ? <p className="vr-nota">✅ Se va a dibujar con el estilo de tu foto (arriba).</p> : null}
-        <button className={`btn-grad ${ocupada('personaje') ? 'busy' : ''}`} style={{ width: '100%', marginTop: 8 }} disabled={!e.descripcion.trim() || ocupada('personaje')} onClick={crearPersonaje}>
-          {ocupada('personaje') ? 'Dibujando…' : `🎨 Crear imagen · ${usd(CREDITOS_IMAGEN)}`}
-        </button>
-        {e.hechas.personaje ? (
-          <div style={{ marginTop: 10, textAlign: 'center' }}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={e.hechas.personaje} alt="Personaje creado" style={{ maxWidth: '100%', maxHeight: 360, borderRadius: 12 }} />
-            <button className="btn-grad" style={{ width: '100%', marginTop: 8 }} disabled={guardando} onClick={guardarPersonaje}>{guardando ? 'Guardando…' : '💾 Guardar personaje'}</button>
-          </div>
-        ) : null}
-        {error('personaje')}
+              ) : (
+                <>
+                  {sueltos.length ? (
+                    <>
+                      <div className="vr-nota" style={{ marginTop: 0 }}>Usar uno guardado:</div>
+                      <div className="lz-chips">{sueltos.map((y) => <button key={y.id} className="opt" onClick={() => ponerEn(i, y.id)}>{y.nombre}</button>)}</div>
+                      <div className="vr-nota">O creá uno nuevo:</div>
+                    </>
+                  ) : null}
+                  <input className="input" style={{ width: '100%' }} aria-label={`Nombre del personaje ${letra}`} maxLength={40} value={x.nombre} onChange={(ev) => cambiarBorrador(i, { nombre: ev.target.value })} />
+                  <textarea className="textarea" rows={3} style={{ marginTop: 6 }} maxLength={600} aria-label={`Cómo es el personaje ${letra}`} placeholder={`Cómo es el personaje ${letra}: edad (adulto), pelo, ojos, ropa, algo que lo distinga`} value={x.descripcion} onChange={(ev) => cambiarBorrador(i, { descripcion: ev.target.value })} />
+                  <button className={`btn-grad ${ocupada(k) ? 'busy' : ''}`} style={{ width: '100%', marginTop: 8 }} disabled={!x.descripcion.trim() || ocupada(k)} onClick={() => crearPersonaje(i)}>
+                    {ocupada(k) ? 'Dibujando…' : `🎨 Crear personaje ${letra} · ${usd(CREDITOS_IMAGEN)}`}
+                  </button>
+                  {e.hechas[k] ? (
+                    <div style={{ marginTop: 10, textAlign: 'center' }}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={e.hechas[k]} alt={`Personaje ${letra} creado`} style={{ maxWidth: '100%', maxHeight: 360, borderRadius: 12 }} />
+                      <button className="btn-grad" style={{ width: '100%', marginTop: 8 }} disabled={guardando} onClick={() => guardarPersonaje(i)}>{guardando ? 'Guardando…' : `💾 Guardar personaje ${letra}`}</button>
+                    </div>
+                  ) : null}
+                  {error(k)}
+                </>
+              )}
+            </div>
+          );
+        })}
+        {e.cuantos < 4 ? <button className="btn-soft" style={{ marginTop: 10 }} onClick={() => set({ cuantos: e.cuantos + 1 })}>＋ Agregar personaje {LETRAS[e.cuantos]}</button> : null}
       </div>
 
       <div className="panel vr-paso">
@@ -337,12 +384,9 @@ export default function Anime(p: {
           <button className={`opt ${e.seccion === 'escena' ? 'on' : ''}`} onClick={() => set({ seccion: 'escena' })}>🖼️ Imagen o video</button>
           <button className={`opt ${e.seccion === 'novela' ? 'on' : ''}`} onClick={() => set({ seccion: 'novela' })}>📖 Novela</button>
         </div>
-        {personajes.length ? (
-          <>
-            <label className="vr-tit chico">Quiénes aparecen (hasta 4)</label>
-            {quienes(elegidos, (ids) => set({ elegidos: ids }))}
-          </>
-        ) : <p className="vr-nota">Podés crear sin personajes guardados, pero con ellos salen con la misma cara cada vez.</p>}
+        <p className="vr-nota">{elegidos.length
+          ? <>Aparecen: <b>{LETRAS.map((l, i) => (enCasillero(i) ? `${l} = ${enCasillero(i)!.nombre}` : '')).filter(Boolean).join(' · ')}</b> (los de los recuadros de arriba).</>
+          : 'Sin personajes guardados también podés crear, pero con ellos salen con la misma cara cada vez.'}</p>
 
         {e.seccion === 'escena' ? (
           <>
