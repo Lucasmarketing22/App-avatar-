@@ -1,0 +1,127 @@
+/**
+ * Sección Anime: personajes propios, imágenes, videos y novelas por escenas.
+ * Este archivo lo usan la pantalla y el servidor (sin nada privado).
+ *
+ * Modelos (docs.kie.ai, verificados el 27/12/2026):
+ *  - google/nano-banana       imagen desde texto (el personaje)
+ *  - google/nano-banana-edit  imagen con personajes de referencia (una escena)
+ *  - kling-4.5-preview/{text-to-video, reference-to-video, image-to-video}
+ *    11,8 créditos por segundo en 480p y 44,2 en 1080p; trae voces y sonido.
+ */
+export type Personaje = { id: string; nombre: string; descripcion: string; imagen: string; ts: number };
+
+export type Calidad = '480p' | '1080p';
+export const KLING45_SEG: Record<Calidad, number> = { '480p': 11.8, '1080p': 44.2 };
+export const DURACIONES = [5, 8, 10, 15];
+/** Créditos de una imagen Nano Banana (kie.ai/pricing). */
+export const CREDITOS_IMAGEN = 4;
+
+export const ESTILOS = [
+  { id: 'cine', label: '🎬 Cine', en: 'cinematic 2D anime film style, detailed painted backgrounds, soft volumetric lighting, clean line art' },
+  { id: 'accion', label: '⚔️ Acción', en: 'dynamic action 2D anime style, bold line art, strong contrast, speed lines and ink impact frames' },
+  { id: 'romance', label: '💗 Romance', en: 'soft romantic 2D anime style, pastel light, delicate line art, gentle bloom' },
+  { id: 'fantasia', label: '✨ Fantasía', en: 'fantasy 2D anime style, rich colors, magical light, painterly backgrounds' },
+  { id: 'chibi', label: '🧸 Chibi', en: 'cute chibi anime style, big heads and small bodies, flat bright colors, thick clean lines' },
+  { id: 'webtoon', label: '📱 Webtoon', en: 'Korean webtoon style 2D illustration, clean fine dark outlines, soft warm pastel colors, minimal cel shading with rosy cheeks, cute semi-realistic proportions, simple uncluttered backgrounds, limited motion-comic animation' },
+  { id: 'tres-d', label: '🧊 3D de película', en: 'stylized 3D animated feature film look, expressive faces, soft global illumination, rich materials' },
+  { id: 'otro', label: '✏️ Otro estilo', en: '' },
+] as const;
+export type EstiloId = (typeof ESTILOS)[number]['id'];
+/** El estilo en inglés; con "otro" va lo que escribió la persona (o el de su imagen de referencia). */
+export function estiloEn(id: string, libre = ''): string {
+  if (id === 'otro') return libre.trim() ? `Art style: ${libre.trim()}` : 'Animated art style';
+  return (ESTILOS.find((e) => e.id === id) ?? ESTILOS[0]).en;
+}
+
+/** Imagen de referencia del estilo: se copia el dibujo, no lo que aparece. */
+const soloEstilo = (etiqueta: string) => `${etiqueta} is only the art style reference: copy its drawing style, colors, shading and proportions, but do not copy its characters, objects or text`;
+
+/** Reglas que van en todos los pedidos. */
+const REGLAS = 'Original characters, not from any existing anime, game or franchise. All characters are adults. No nudity, no gore.';
+
+export function promptPersonaje(p: { nombre: string; descripcion: string }, estilo: string, libre = '', conEstiloRef = false): string {
+  const ref = conEstiloRef ? ` ${soloEstilo('Reference image 1')}.` : '';
+  return `${estiloEn(estilo, libre)}.${ref} Character design of one original adult character: ${p.descripcion.trim()}. Single character, waist-up, facing the camera, neutral expression, plain light background, even lighting, no text, no watermark. ${REGLAS}`;
+}
+
+/** "@image_1 is Lía: …" en el mismo orden que las imágenes que se mandan. */
+function quienEsQuien(ps: Personaje[], etiqueta: (i: number) => string): string {
+  return ps.map((p, i) => `${etiqueta(i)} is ${p.nombre}: keep exactly the same face, hair and clothes`).join('. ');
+}
+
+export function promptImagen(escena: string, ps: Personaje[], estilo: string, libre = '', conEstiloRef = false): string {
+  const refs = (ps.length ? `${quienEsQuien(ps, (i) => `Reference image ${i + 1}`)}. ` : '')
+    + (conEstiloRef ? `${soloEstilo(`Reference image ${ps.length + 1}`)}. ` : '');
+  return `${estiloEn(estilo, libre)}. ${refs}Scene: ${escena.trim()}. No text, no watermark. ${REGLAS}`;
+}
+
+export type Linea = { quien: string; linea: string };
+
+export function promptVideo(o: { accion: string; dialogo?: Linea[]; personajes: Personaje[]; estilo: string; libre?: string; conEstiloRef?: boolean; conReferencias: boolean }): string {
+  const { accion, dialogo = [], personajes, estilo, libre = '', conEstiloRef = false, conReferencias } = o;
+  const partes = [`${estiloEn(estilo, libre)}.`];
+  if (conReferencias && personajes.length) partes.push(`${quienEsQuien(personajes, (i) => `@image_${i + 1}`)}.`);
+  if (conReferencias && conEstiloRef) partes.push(`${soloEstilo(`@image_${personajes.length + 1}`)}.`);
+  partes.push(`Action: ${accion.trim()}`);
+  const lineas = dialogo.filter((d) => d.linea.trim());
+  if (lineas.length) {
+    partes.push(`Dialogue, spoken in neutral Latin American Spanish, in this order: ${lineas.map((d) => `${d.quien || 'Narrator'} says: "${d.linea.trim()}"`).join(' then ')}`);
+  } else {
+    partes.push('No dialogue: mouths closed, no lip movement.');
+  }
+  partes.push('Natural ambient sound and effects, no music. No subtitles, no on-screen text.');
+  partes.push(REGLAS);
+  return partes.join('\n');
+}
+
+/* ---------- Novela ---------- */
+
+export type EscenaNovela = {
+  titulo: string;
+  /** Qué se ve, en español (la persona lo corrige antes de crear). */
+  accion: string;
+  /** ids de los personajes que aparecen. */
+  personajes: string[];
+  dialogo: Linea[];
+  dur: number;
+};
+
+export function pedidoGuion(idea: string, personajes: Personaje[], escenas: number): string {
+  return [
+    `Sos guionista de novelas cortas de anime para redes (video vertical). Escribí UN episodio de ${escenas} escenas con esta idea: "${idea.trim()}".`,
+    `Personajes disponibles (usá solo estos nombres, escritos igual):`,
+    ...personajes.map((p) => `- ${p.nombre}: ${p.descripcion}`),
+    'Reglas:',
+    '- Español neutro (sin voseo ni modismos).',
+    '- Si la idea es cómica, contala con gestos y reacciones ("dialogo" vacío) y terminá con un remate inesperado.',
+    '- La primera escena engancha en los primeros 3 segundos y la última deja intriga para el próximo episodio.',
+    '- Cada escena es una sola toma de 5 a 10 segundos, con como máximo 2 personajes y 2 frases cortas (una frase de hasta 8 palabras).',
+    '- "accion": qué se ve (lugar, plano, gesto, cámara), concreto, sin diálogo.',
+    '- Sin sangre explícita ni desnudos. Personajes adultos. Nada de series o personajes que ya existen.',
+  ].join('\n');
+}
+
+export function limpiarGuion(datos: unknown, personajes: Personaje[]): { titulo: string; escenas: EscenaNovela[] } {
+  const d = (datos ?? {}) as { titulo?: unknown; escenas?: unknown };
+  const txt = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+  const porNombre = new Map(personajes.map((p) => [p.nombre.toLowerCase(), p]));
+  const escenas = (Array.isArray(d.escenas) ? d.escenas : []).slice(0, 12).map((x, i) => {
+    const e = (x ?? {}) as { titulo?: unknown; accion?: unknown; personajes?: unknown; dialogo?: unknown; duracion?: unknown };
+    const ids = (Array.isArray(e.personajes) ? e.personajes : [])
+      .map((n) => porNombre.get(String(n).trim().toLowerCase())?.id)
+      .filter((v): v is string => !!v);
+    const dialogo = (Array.isArray(e.dialogo) ? e.dialogo : []).slice(0, 2).map((l) => {
+      const y = (l ?? {}) as { quien?: unknown; linea?: unknown };
+      return { quien: txt(y.quien, 40), linea: txt(y.linea, 160) };
+    }).filter((l) => l.linea);
+    const dur = Number(e.duracion) || 8;
+    return {
+      titulo: txt(e.titulo, 60) || `Escena ${i + 1}`,
+      accion: txt(e.accion, 800),
+      personajes: [...new Set(ids)].slice(0, 4),
+      dialogo,
+      dur: DURACIONES.reduce((a, b) => (Math.abs(b - dur) < Math.abs(a - dur) ? b : a)),
+    };
+  }).filter((e) => e.accion);
+  return { titulo: txt(d.titulo, 80) || 'Episodio', escenas };
+}

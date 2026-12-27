@@ -6,6 +6,7 @@ const nextConfig = {
     // hay que incluirlo a mano en la función que lo usa.
     serverComponentsExternalPackages: ['ffmpeg-static'],
     outputFileTracingIncludes: {
+      '/api/anime/unir': ['./node_modules/ffmpeg-static/ffmpeg'],
       '/api/sin-audio': ['./node_modules/ffmpeg-static/ffmpeg'],
       '/api/extraer-audio': ['./node_modules/ffmpeg-static/ffmpeg'],
       '/api/status': ['./node_modules/ffmpeg-static/ffmpeg'],

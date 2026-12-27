@@ -24,6 +24,7 @@ import ElegirSonido from '@/components/ElegirSonido';
 import RevisarVideo from '@/components/RevisarVideo';
 import ConfirmarVideo, { type Estimado } from '@/components/ConfirmarVideo';
 import Cuentas from '@/components/Cuentas';
+import Anime from '@/components/Anime';
 import MiClaveKie, { type EstadoClave } from '@/components/MiClaveKie';
 
 import { COPIA_IDS, COPIAS, pistaCopia, proporcionMasParecida, type CopiaId } from '@/lib/estudio/copiar';
@@ -38,7 +39,7 @@ const SIN_MODELO: Personaje = { id: '', nombre: '', refs: [] };
 type Item = { id: string; url: string; nombre?: string };
 type Creacion = { id: string; url: string; ts: number; prompt?: string; modelo?: string; refs?: string[]; aspect?: string; credits?: number };
 type Phase = 'idle' | 'creating' | 'polling' | 'done' | 'error';
-type Vista = 'crear' | 'galeria' | 'voz' | 'motion' | 'lienzo' | 'viral' | 'hablados' | 'escenas' | 'recrear' | 'clientes' | 'cuentas';
+type Vista = 'crear' | 'galeria' | 'voz' | 'motion' | 'lienzo' | 'viral' | 'hablados' | 'escenas' | 'recrear' | 'clientes' | 'anime' | 'cuentas';
 /** Secciones escondidas del menú (Lucas no las usa). El código sigue: sacarlas de acá las vuelve a mostrar. */
 const OCULTAS: Vista[] = ['viral', 'hablados'];
 const visible = (v: Vista) => !OCULTAS.includes(v);
@@ -252,6 +253,9 @@ export default function Estudio() {
   const [clientesAbierto, setClientesAbierto] = useState(false);
   const [clientesTrabajo, setClientesTrabajo] = useState('');
   useEffect(() => { if (vista === 'clientes') setClientesAbierto(true); }, [vista]);
+  const [animeAbierto, setAnimeAbierto] = useState(false);
+  const [animeTrabajo, setAnimeTrabajo] = useState('');
+  useEffect(() => { if (vista === 'anime') setAnimeAbierto(true); }, [vista]);
 
   const upTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const vidTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -949,6 +953,7 @@ export default function Estudio() {
         <button className={`rail-ic ${vista === 'escenas' ? 'on' : ''}`} onClick={() => setVista('escenas')}><Icon name="film" /><span>Escenas</span></button>
         <button className={`rail-ic ${vista === 'recrear' ? 'on' : ''}`} onClick={() => setVista('recrear')}><Icon name="recrear" /><span>Recrear</span></button>
         <button className={`rail-ic ${vista === 'clientes' ? 'on' : ''}`} onClick={() => setVista('clientes')}><Icon name="marca" /><span>Clientes</span></button>
+        <button className={`rail-ic ${vista === 'anime' ? 'on' : ''}`} onClick={() => setVista('anime')}><Icon name="anime" /><span>Anime</span></button>
         <button className={`rail-ic ${vista === 'motion' ? 'on' : ''}`} onClick={() => setVista('motion')}><Icon name="motion" /><span>Motion</span></button>
         <button className={`rail-ic ${vista === 'lienzo' ? 'on' : ''}`} onClick={() => setVista('lienzo')}><Icon name="lienzo" /><span>Lienzo</span></button>
         {yo?.admin ? <button className={`rail-ic ${vista === 'cuentas' ? 'on' : ''}`} onClick={() => setVista('cuentas')}><Icon name="user" /><span>Cuentas</span></button> : null}
@@ -970,7 +975,7 @@ export default function Estudio() {
       <div className="content"><div className="content-inner">
         <header className="topbar">
           <div className="logo">musa<span className="g">.studio</span></div>
-          {yo?.admin ? <button className="hdr-cuentas" onClick={() => setVista('cuentas')} title="Cuentas"><span className="emo">👥 </span>Cuentas</button> : <span className="pill">Estudio</span>}
+          {yo?.admin ? <button className="hdr-cuentas" onClick={() => setVista('cuentas')} title="Cuentas"><span className="emo">👥 </span><span className="txt">Cuentas</span></button> : <span className="pill">Estudio</span>}
           <button className={`hdr-clave ${claveKie?.origen === 'ninguna' ? 'falta' : ''}`} onClick={() => setVerClave(true)} title="Mi clave de Kie">🔑<span className="txt"> Mi clave de Kie</span></button>
           <button className="hdr-salir" onClick={salir} title="Salir">Salir</button>
           <div className="stat"><b>{creaciones.length}</b> creaciones<br />{modeloLabel}{saldo !== null ? (yo && !yo.admin && !saldoKie
@@ -1367,6 +1372,8 @@ export default function Estudio() {
           <div className="h1-row"><h1 className="h1" style={{ marginBottom: 6 }}>🔁 Recrear</h1></div>
         ) : vista === 'clientes' ? (
           <div className="h1-row"><h1 className="h1" style={{ marginBottom: 6 }}>🏷️ Clientes</h1></div>
+        ) : vista === 'anime' ? (
+          <div className="h1-row"><h1 className="h1" style={{ marginBottom: 6 }}>🌸 Anime</h1></div>
         ) : vista === 'lienzo' ? (
           <div className="h1-row"><h1 className="h1" style={{ marginBottom: 8 }}>🧩 Lienzo</h1><Guia id="lienzo" /></div>
         ) : vista === 'cuentas' ? (
@@ -1513,6 +1520,18 @@ export default function Estudio() {
             />
           </div>
         ) : null}
+        {animeAbierto ? (
+          <div style={{ display: vista === 'anime' ? 'block' : 'none' }}>
+            <Anime
+              onImagen={(c) => setCreaciones((prev) => [{ id: c.url, url: c.url, ts: Date.now(), prompt: c.prompt, modelo: 'nano', refs: c.refs, aspect: c.aspect, credits: c.credits }, ...prev.filter((x) => x.url !== c.url)])}
+              onVideo={(url) => setVideos((prev) => [{ id: url, url, ts: Date.now() }, ...prev.filter((x) => x.url !== url)])}
+              onPublicar={(url, tipo) => setPublicar({ url, tipo })}
+              onGuardar={(url, tipo) => setGuardar({ url, tipo })}
+              onTrabajo={setAnimeTrabajo}
+              onSaldo={cargarSaldo}
+            />
+          </div>
+        ) : null}
         {escenasAbierto ? (
           <div style={{ display: vista === 'escenas' ? 'block' : 'none' }}>
             <Escenas
@@ -1560,6 +1579,7 @@ export default function Estudio() {
         <button className={`tab ${vista === 'crear' ? 'on' : ''}`} onClick={() => setVista('crear')}><span className="ti"><Icon name="sparkles" /></span>Crear</button>
         <button className={`tab ${vista === 'escenas' ? 'on' : ''}`} onClick={() => setVista('escenas')}><span className="ti"><Icon name="film" /></span>Escenas</button>
         <button className={`tab ${vista === 'recrear' ? 'on' : ''}`} onClick={() => setVista('recrear')}><span className="ti"><Icon name="recrear" /></span>Recrear</button>
+        <button className={`tab ${vista === 'anime' ? 'on' : ''}`} onClick={() => setVista('anime')}><span className="ti"><Icon name="anime" /></span>Anime</button>
         <button className={`tab ${vista === 'clientes' ? 'on' : ''}`} onClick={() => setVista('clientes')}><span className="ti"><Icon name="marca" /></span>Clientes</button>
         {visible('viral') ? <button className={`tab ${vista === 'viral' ? 'on' : ''}`} onClick={() => setVista('viral')}><span className="ti"><Icon name="viral" /></span>Viral</button> : null}
         {visible('hablados') ? <button className={`tab ${vista === 'hablados' ? 'on' : ''}`} onClick={() => setVista('hablados')}><span className="ti"><Icon name="voz" /></span>Hablados</button> : null}
@@ -1589,6 +1609,7 @@ export default function Estudio() {
           escenasTrabajo,
           recrearTrabajo,
           clientesTrabajo,
+          animeTrabajo,
         ].filter(Boolean);
         return trabajos.length ? (
           <div className="genfloat" role="status" aria-live="polite">
@@ -1948,6 +1969,7 @@ function Icon({ name }: { name?: string }) {
     viral: <><path d="M12 3c.5 3.5 4.5 5 4.5 9.5A4.5 4.5 0 0 1 12 17a4.5 4.5 0 0 1-4.5-4.5c0-1.8.8-3 1.8-4 .2 1.5 1 2.3 2 2.6C10.9 8.5 11 5.5 12 3z" /><path d="M8 21h8" /></>,
     lienzo: <><rect x="3" y="4" width="6" height="5" rx="1.2" /><rect x="15" y="15" width="6" height="5" rx="1.2" /><rect x="15" y="4" width="6" height="5" rx="1.2" /><path d="M9 6.5h6M9 6.5c3 0 3 11 6 11" /></>,
     motion: <><circle cx="14" cy="4.5" r="2" /><path d="M14 6.5l-1.5 6 3 3.5v5" /><path d="M12.5 12.5l-3 2.5-1.5 5" /><path d="M9 9l4-1.5 3 3 3-1" /><path d="M3.5 8.5c1.2-1.4 1.2-3.6 0-5M6 10.5c1.8-2.2 1.8-5.8 0-8" /></>,
+    anime: <><path d="M12 3c1.8 2 2.2 4 0 6-2.2-2-1.8-4 0-6z" /><path d="M20.6 9.2c-.6 2.6-2 4-5 3.6.4-3 2-4.2 5-3.6z" /><path d="M17.3 20c-2.6-.6-3.9-2.1-3.4-5.1 3 .5 4.1 2.1 3.4 5.1z" /><path d="M6.7 20c-.7-3 .4-4.6 3.4-5.1.5 3-.8 4.5-3.4 5.1z" /><path d="M3.4 9.2c3-.6 4.6.6 5 3.6-3 .4-4.4-1-5-3.6z" /></>,
     marca: <><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z" /><circle cx="7.5" cy="7.5" r="1.5" /></>,
     chip: <><rect x="6" y="6" width="12" height="12" rx="2" /><path d="M9 2v2M15 2v2M9 20v2M15 20v2M2 9h2M2 15h2M20 9h2M20 15h2" /></>,
   };
